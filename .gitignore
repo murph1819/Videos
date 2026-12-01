@@ -4,3 +4,4 @@ Clips/*
 !Clips/.gitkeep
 Finished/*
 !Finished/.gitkeep
+__pycache__/
