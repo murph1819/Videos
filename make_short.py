@@ -8,6 +8,7 @@ Usage examples:
   python3 make_short.py Clips/heist.mp4 --title "NO WAY THAT WORKED"
   python3 make_short.py Clips/heist.mp4 --style crop         # full-screen center crop
   python3 make_short.py Clips/                               # every clip in the folder
+  python3 make_short.py Clips/heist.mp4 --viral --title "bro thought 😭💀"
   python3 make_short.py "https://youtube.com/watch?v=..."    # download, then make short
   (works with YouTube, Instagram, TikTok, Twitch, X and more via yt-dlp)
 
@@ -173,6 +174,9 @@ def make_short(src, args):
 
     FINISHED.mkdir(exist_ok=True)
     out = FINISHED / f"{src.stem}_short.mp4"
+    print(f"> {src.name}: {start:.1f}s to {start + length:.1f}s ({how})")
+    if args.viral:
+        return make_viral(src, start, length, out, args)
     tpath = title_file(args.title, out) if args.title else None
     cmd = ["ffmpeg", "-y", "-v", "error",
            "-ss", f"{start:.2f}", "-t", f"{length:.2f}", "-i", str(src),
@@ -184,13 +188,41 @@ def make_short(src, args):
     cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", "20",
             "-pix_fmt", "yuv420p", "-r", "30", "-movflags", "+faststart",
             str(out)]
-    print(f"> {src.name}: {start:.1f}s to {start + length:.1f}s ({how})")
     try:
         subprocess.run(cmd, check=True)
     finally:
         if tpath:
             tpath.unlink(missing_ok=True)
     print(f"  saved {out.relative_to(ROOT)}")
+
+
+def make_viral(src, start, length, out, args):
+    import viral
+    audio = has_audio(src)
+    peaks, loudest = ([], None)
+    if audio:
+        peaks, loudest = viral.find_peaks(*viral.energy_profile(src, start, length))
+    cap = viral.caption_png(args.title, out.with_suffix(".caption.png")) if args.title else None
+    graph, total, hook = viral.build(length, peaks, loudest, args.style, audio, bool(cap))
+    cmd = ["ffmpeg", "-y", "-v", "error",
+           "-ss", f"{start:.2f}", "-t", f"{length:.2f}", "-i", str(src)]
+    if cap:
+        cmd += ["-i", str(cap)]
+    cmd += ["-filter_complex", graph, "-map", "[v]"]
+    if audio:
+        cmd += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
+    cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", "20",
+            "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
+    if hook:
+        print(f"  hook: opens on {start + hook[0]:.1f}s-{start + hook[1]:.1f}s")
+    print(f"  punch-in zooms at: " +
+          (", ".join(f"{start + p:.1f}s" for p in peaks) or "none (no loud hits)"))
+    try:
+        subprocess.run(cmd, check=True)
+    finally:
+        if cap:
+            cap.unlink(missing_ok=True)
+    print(f"  saved {out.relative_to(ROOT)} ({total:.1f}s)")
 
 
 def main():
@@ -206,6 +238,9 @@ def main():
     p.add_argument("--style", choices=["blur", "crop"], default="blur",
                    help="blur = whole frame on blurred background (default); "
                         "crop = zoomed center crop that fills the screen")
+    p.add_argument("--viral", action="store_true",
+                   help="viral edit: hook-first, punch-in zooms on hits, "
+                        "meme caption box with emoji, color boost, progress bar")
     args = p.parse_args()
 
     if args.input.startswith(("http://", "https://", "www.")):

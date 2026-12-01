@@ -16,6 +16,19 @@ python3 make_short.py Clips/                                   # every clip in t
 python3 make_short.py "https://youtu.be/XXXX" --title "NO WAY" # download + make short
 ```
 
+### Viral edit (`--viral`)
+
+```bash
+python3 make_short.py Clips/myclip.mp4 --viral --title "bro thought he got away 😭💀"
+```
+
+Copies the editing patterns common in popular GTA 6 / gaming shorts:
+- **Hook first** – opens on the biggest moment, then a white flash cuts back to the build-up
+- **Punch-in zooms + shake** on every loud hit (gunshots, crashes, explosions)
+- **Meme caption** in a white box with real emoji
+- **Punchier color** and sharpening
+- **Progress bar** along the bottom
+
 3. The result lands in `Finished/<name>_short.mp4`
 
 Videos in `Clips/` and `Finished/` are git-ignored, so they're only pushed when you ask.
