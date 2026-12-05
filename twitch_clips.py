@@ -33,7 +33,8 @@ def _ydl(extra=None):
 
 
 def _fail(e):
-    msg = str(e).splitlines()[0]
+    lines = [l.replace("ERROR:", "").strip() for l in str(e).splitlines()]
+    msg = next((l for l in lines if l), "unknown error")
     if "403" in msg and "proxy" in msg.lower():
         msg = "this network blocks Twitch"
     sys.exit(f"  failed: {msg[:200]}")
