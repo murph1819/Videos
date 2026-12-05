@@ -35,3 +35,15 @@ Videos in `Clips/` and `Finished/` are git-ignored, so they're only pushed when 
 
 Only use clips you own or have permission to repost — reuploading other creators'
 footage can get your account copyright strikes.
+
+## Twitch clips
+
+```bash
+python3 twitch_clips.py YOUR_CHANNEL                      # top 5 clips, last 7 days
+python3 twitch_clips.py YOUR_CHANNEL --range 24h --viral  # last 24h, viral edit
+python3 twitch_clips.py YOUR_CHANNEL --list               # just list them
+python3 twitch_clips.py https://clips.twitch.tv/Slug      # one specific clip
+```
+
+Picks your most-viewed clips, downloads them to `Clips/twitch/`, and makes a short
+from each in `Finished/`. Clips already done are skipped.
