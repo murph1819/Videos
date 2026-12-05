@@ -258,6 +258,12 @@ def main():
                    help="box = black text on white box; outline = heavy white text, black outline")
     p.add_argument("--no-hook", action="store_true",
                    help="don't open on the payoff moment; start from the beginning")
+    p.add_argument("--voice-captions", action="store_true",
+                   help="add captions of what you say (speech-to-text)")
+    p.add_argument("--subs", metavar="FILE.json",
+                   help="captions to use instead of speech-to-text: [[text, start, end], ...]")
+    p.add_argument("--fix", action="append", metavar="HEARD=MEANT",
+                   help='correct a misheard caption phrase, e.g. --fix "right air=right there"')
     p.add_argument("--hook", metavar="TIME",
                    help="with --at: the payoff moment to open the short on, e.g. 33:29")
     a = p.parse_args()
@@ -279,9 +285,27 @@ def main():
             offset += (en - st) / sp
         path = (parts[0] if len(parts) == 1 and speeds[0] == 1
                 else join_parts(parts, ranges, speeds))
+        subs = []
+        if a.subs:              # hand-written captions: JSON [[text, start, end], ...]
+            import json
+            subs = [tuple(x) for x in json.load(open(a.subs))]
+        elif a.voice_captions:     # transcribe each part at normal speed, then map times
+            import voice
+            print("  transcribing your voice...")
+            fixes = dict(f.split("=", 1) for f in (a.fix or []))
+            t0 = 0.0
+            for p_, (st, en), sp in zip(parts, ranges, speeds):
+                pre = max(0, ms.duration_of(p_) - (en - st))
+                for text, x, y in voice.chunks(voice.words(p_, skip=pre, length=en - st),
+                                               fixes=fixes):
+                    subs.append((text, t0 + x / sp, t0 + min(y, en - st) / sp))
+                t0 += (en - st) / sp
+            for text, x, y in subs:
+                print(f"    {x:5.1f}s  {text}")
         ms.make_short(path, SimpleNamespace(start="0", end=None, length=offset, title=a.title,
                                             style=a.style, viral=a.viral, hook=hook,
-                                            no_hook=a.no_hook, caption_style=a.caption_style))
+                                            no_hook=a.no_hook, caption_style=a.caption_style,
+                                            subs=subs))
         return
 
     if a.streams or "/videos/" in a.channel:

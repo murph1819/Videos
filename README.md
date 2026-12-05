@@ -71,3 +71,16 @@ python3 twitch_clips.py https://www.twitch.tv/videos/2949263511 \
   --at 21:13.5-21:35,3:02-3:39x2 --no-hook --viral --caption-style outline \
   --title "crouch money glitch in GTA 6"
 ```
+
+### Voice captions
+
+```bash
+# automatic captions of what you say (first run downloads a speech model, ~1.5 GB)
+python3 twitch_clips.py https://www.twitch.tv/videos/123 --at 4:31-4:47 --viral --voice-captions
+# fix a misheard phrase
+python3 twitch_clips.py ... --voice-captions --fix "right air=right there"
+# or hand-edit captions in a JSON file: [["text", start, end], ...]
+python3 twitch_clips.py ... --subs captions/crouch_money_glitch.json
+```
+
+Swear words are softened (f*ck) automatically. Needs `pip install faster-whisper`.

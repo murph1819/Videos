@@ -3,8 +3,7 @@
 Based on patterns that recur in popular GTA 6 / gaming shorts:
   1. Hook first: flash the most intense moment in the first ~1.5s,
      then cut back to the build-up (a white impact flash marks the cut).
-  2. Punch-in zooms with a little camera shake on the loudest hits
-     (gunshots, crashes, explosions).
+  2. Punch-in zooms on the loudest hits (gunshots, crashes, explosions).
   3. Meme-style caption in a white box with emoji (e.g. "bro thought 😭💀")
      near the top, readable on a phone.
   4. Punchier color (more saturation/contrast) and sharpening.
@@ -162,7 +161,7 @@ def _frame_chain(style):
             f"[fg]scale={W}:-2[fgs];[bgb][fgs]overlay=(W-w)/2:(H-h)/2")
 
 
-def build(length, peaks, hook_peak, style, has_audio, has_caption):
+def build(length, peaks, hook_peak, style, has_audio, has_caption, sub_times=()):
     """Returns (filter_complex, total_output_seconds, hook_range)."""
     # 1. hook: biggest moment first (skip if it's already near the start)
     hook = None
@@ -189,7 +188,7 @@ def build(length, peaks, hook_peak, style, has_audio, has_caption):
         if has_audio:
             g.append("[0:a]asetpts=PTS-STARTPTS[ca0]")
 
-    # 2. punch-in zoom + shake on each hit (times on the output timeline)
+    # 2. punch-in zoom on each hit (times on the output timeline)
     hits = [hd + p for p in peaks]
     if hook:
         hits.insert(0, hook_peak - hook[0])
@@ -197,9 +196,8 @@ def build(length, peaks, hook_peak, style, has_audio, has_caption):
     env = "+".join(f"if(gte({T},{h:.2f})*lt({T},{h + 0.6:.2f}),1-({T}-{h:.2f})/0.6,0)"
                    for h in hits) or "0"
     zoom = f"1+0.16*min(1,{env})"
-    shake = f"9*sin(in*2.3)*min(1,{env})"
-    zp = (f"zoompan=z='{zoom}':x='iw/2-(iw/zoom/2)+{shake}':"
-          f"y='ih/2-(ih/zoom/2)+{shake}*0.6':d=1:s={W}x{H}:fps={FPS}")
+    zp = (f"zoompan=z='{zoom}':x='iw/2-(iw/zoom/2)':"
+          f"y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS}")
 
     fr = _frame_chain(style)
     if style == "crop":
@@ -211,13 +209,22 @@ def build(length, peaks, hook_peak, style, has_audio, has_caption):
     look = "eq=saturation=1.25:contrast=1.06,unsharp=5:5:0.6"
     flash = (f",drawbox=x=0:y=0:w=iw:h=ih:color=white@0.7:t=fill:"
              f"enable='between(t,{hd:.2f},{hd + 0.07:.2f})'") if hook else ""
-    tail = "[v0]" if has_caption else "[v]"
+    tail = "[v0]" if (has_caption or sub_times) else "[v]"
     g.append(f"[z]{look}{flash},setsar=1[lk]")
     # progress bar: a red strip sliding in from the left
     g.append(f"color=c=0xFF2D2D:s={W}x12:r={FPS}[bar]")
     g.append(f"[lk][bar]overlay=x='-w+w*t/{total:.2f}':y=H-12:shortest=1{tail}")
+    last = "v0"
     if has_caption:
-        g.append(f"[v0][1:v]overlay=(W-w)/2:H*0.11[v]")
+        g.append(f"[v0][1:v]overlay=(W-w)/2:H*0.11" + ("[vc]" if sub_times else "[v]"))
+        last = "vc"
+    # voice captions: one image input per chunk, after the title image
+    first = 2 if has_caption else 1
+    for i, (a, b) in enumerate(sub_times):
+        out = "[v]" if i == len(sub_times) - 1 else f"[s{i}]"
+        g.append(f"[{last}][{first + i}:v]overlay=(W-w)/2:H*0.70:"
+                 f"enable='gte(t,{a + hd:.2f})*lt(t,{b + hd:.2f})'{out}")
+        last = f"s{i}"
     if has_audio:
         g.append("[ca0]loudnorm=I=-14:TP=-1.5:LRA=11[a]")
     return ";".join(g), total, hook

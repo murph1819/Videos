@@ -210,11 +210,24 @@ def make_viral(src, start, length, out, args):
     cap = (viral.caption_png(args.title, out.with_suffix(".caption.png"),
                              style=getattr(args, "caption_style", "box"))
            if args.title else None)
-    graph, total, hook = viral.build(length, peaks, loudest, args.style, audio, bool(cap))
+    subs = list(getattr(args, "subs", None) or [])
+    if getattr(args, "voice_captions", False) and audio and not subs:
+        import voice
+        print("  transcribing your voice...")
+        subs = voice.chunks(voice.words(src, skip=start, length=length))
+    sub_pngs = []
+    for i, (text, a, b) in enumerate(subs):
+        f = out.with_suffix(f".sub{i}.png")
+        viral.caption_png(text, f, size=60, style="outline")
+        sub_pngs.append(f)
+    graph, total, hook = viral.build(length, peaks, loudest, args.style, audio, bool(cap),
+                                     sub_times=[(a, b) for _, a, b in subs])
     cmd = ["ffmpeg", "-y", "-v", "error",
            "-ss", f"{start:.2f}", "-t", f"{length:.2f}", "-i", str(src)]
     if cap:
         cmd += ["-i", str(cap)]
+    for f in sub_pngs:
+        cmd += ["-i", str(f)]
     cmd += ["-filter_complex", graph, "-map", "[v]"]
     if audio:
         cmd += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
@@ -229,6 +242,8 @@ def make_viral(src, start, length, out, args):
     finally:
         if cap:
             cap.unlink(missing_ok=True)
+        for f in sub_pngs:
+            f.unlink(missing_ok=True)
     print(f"  saved {out.relative_to(ROOT)} ({total:.1f}s)")
 
 
@@ -249,6 +264,8 @@ def main():
                    help="box = black text on white box; outline = heavy white text, black outline")
     p.add_argument("--no-hook", action="store_true",
                    help="viral edit without jumping to the best moment first")
+    p.add_argument("--voice-captions", action="store_true",
+                   help="add captions of what you say (speech-to-text)")
     p.add_argument("--viral", action="store_true",
                    help="viral edit: hook-first, punch-in zooms on hits, "
                         "meme caption box with emoji, color boost, progress bar")
