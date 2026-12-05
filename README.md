@@ -56,3 +56,9 @@ python3 twitch_clips.py YOUR_CHANNEL --streams 3 --viral               # 3 highl
 python3 twitch_clips.py YOUR_CHANNEL --streams 1 --per-stream 5 --length 45
 python3 twitch_clips.py https://www.twitch.tv/videos/123456789 --viral  # one broadcast
 ```
+
+Cut an exact moment from a broadcast and open the short on its payoff:
+
+```bash
+python3 twitch_clips.py https://www.twitch.tv/videos/2949052807 --at 33:17-33:56 --hook 33:29.5 --viral --title "the highway said NO 💀"
+```

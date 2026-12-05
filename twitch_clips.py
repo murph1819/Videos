@@ -12,6 +12,7 @@ Usage examples:
   python3 twitch_clips.py YOUR_CHANNEL --streams 3            # 3 best moments from each of last 3 streams
   python3 twitch_clips.py YOUR_CHANNEL --streams 1 --per-stream 5 --viral
   python3 twitch_clips.py https://www.twitch.tv/videos/123456 --viral
+  python3 twitch_clips.py https://www.twitch.tv/videos/123456 --at 33:17-33:56 --viral --title "💀"
 
 Clips are saved in Clips/twitch/, shorts in Finished/. Nothing is uploaded or pushed.
 Already-processed clips are skipped, so it's safe to run again.
@@ -137,6 +138,27 @@ def _ffmpeg_proxy_opts():
     return {"external_downloader_args": {"ffmpeg_i": args}}
 
 
+def download_section(url, a, b):
+    """Download only [a, b] seconds of a broadcast in HD."""
+    import yt_dlp
+    TWITCH_DIR.mkdir(parents=True, exist_ok=True)
+    vid = url.rstrip("/").split("/")[-1]
+    out = TWITCH_DIR / f"streamv{vid}_{int(a) // 3600:d}h{int(a) % 3600 // 60:02d}m{int(a) % 60:02d}s.mp4"
+    if out.exists():
+        print(f"  already have {out.name}")
+        return out
+    print(f"  downloading {int(a) // 60}:{int(a) % 60:02d} - {int(b) // 60}:{int(b) % 60:02d} in HD")
+    try:
+        with _ydl({**_ffmpeg_proxy_opts(), "format": "1080p/best[height<=1080]/best",
+                   "outtmpl": str(out.with_suffix(".%(ext)s")),
+                   "download_ranges": yt_dlp.utils.download_range_func(None, [(a, b)]),
+                   "merge_output_format": "mp4"}) as y:
+            y.download([url])
+    except Exception as e:
+        _fail(e)
+    return out
+
+
 def stream_highlights(url, per_stream, length):
     """Download a broadcast's audio, find the loudest moments, then download
     only those sections in HD. Returns list of (clip_path, title)."""
@@ -203,7 +225,21 @@ def main():
                    help="highlights per broadcast (default 3)")
     p.add_argument("--length", type=float, default=30,
                    help="seconds per highlight from broadcasts (default 30)")
+    p.add_argument("--at", metavar="START-END",
+                   help="cut an exact part of a broadcast, e.g. 33:17-33:56")
+    p.add_argument("--hook", metavar="TIME",
+                   help="with --at: the payoff moment to open the short on, e.g. 33:29")
     a = p.parse_args()
+
+    if a.at:
+        if "/videos/" not in a.channel:
+            sys.exit("--at needs a broadcast link like https://www.twitch.tv/videos/123")
+        st, en = (ms.parse_time(x) for x in a.at.split("-"))
+        path = download_section(a.channel, st, en)
+        hook = ms.parse_time(a.hook) - st if a.hook else None
+        ms.make_short(path, SimpleNamespace(start="0", end=None, length=en - st, title=a.title,
+                                            style=a.style, viral=a.viral, hook=hook))
+        return
 
     if a.streams or "/videos/" in a.channel:
         urls = ([a.channel] if "/videos/" in a.channel

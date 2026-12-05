@@ -202,6 +202,9 @@ def make_viral(src, start, length, out, args):
     peaks, loudest = ([], None)
     if audio:
         peaks, loudest = viral.find_peaks(*viral.energy_profile(src, start, length))
+    if getattr(args, "hook", None) is not None:   # hand-picked payoff moment
+        loudest = float(args.hook)
+        peaks = sorted(set(peaks) | {loudest})
     cap = viral.caption_png(args.title, out.with_suffix(".caption.png")) if args.title else None
     graph, total, hook = viral.build(length, peaks, loudest, args.style, audio, bool(cap))
     cmd = ["ffmpeg", "-y", "-v", "error",
