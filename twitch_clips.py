@@ -13,6 +13,7 @@ Usage examples:
   python3 twitch_clips.py YOUR_CHANNEL --streams 1 --per-stream 5 --viral
   python3 twitch_clips.py https://www.twitch.tv/videos/123456 --viral
   python3 twitch_clips.py https://www.twitch.tv/videos/123456 --at 33:17-33:56 --viral --title "💀"
+  python3 twitch_clips.py https://www.twitch.tv/videos/123456 --at 17:50-17:58,19:38-19:58 --viral  # montage
 
 Clips are saved in Clips/twitch/, shorts in Finished/. Nothing is uploaded or pushed.
 Already-processed clips are skipped, so it's safe to run again.
@@ -159,6 +160,28 @@ def download_section(url, a, b):
     return out
 
 
+def join_parts(parts, ranges):
+    """Join several downloaded sections into one montage clip (trimmed exactly)."""
+    import subprocess
+    out = parts[0].with_name(parts[0].stem + f"_montage{len(parts)}.mp4")
+    cmd = ["ffmpeg", "-y", "-v", "error"]
+    g = []
+    for i, (p, (st, en)) in enumerate(zip(parts, ranges)):
+        cmd += ["-i", str(p)]
+        # sections are downloaded from the nearest keyframe, so trim from the end
+        g.append(f"[{i}:v]trim=start={max(0, ms.duration_of(p) - (en - st)):.2f},"
+                 f"setpts=PTS-STARTPTS,fps=30,scale=1920:1080,setsar=1[v{i}];"
+                 f"[{i}:a]atrim=start={max(0, ms.duration_of(p) - (en - st)):.2f},"
+                 f"asetpts=PTS-STARTPTS,aresample=48000[a{i}]")
+    g.append("".join(f"[v{i}][a{i}]" for i in range(len(parts))) +
+             f"concat=n={len(parts)}:v=1:a=1[v][a]")
+    cmd += ["-filter_complex", ";".join(g), "-map", "[v]", "-map", "[a]",
+            "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-c:a", "aac", str(out)]
+    subprocess.run(cmd, check=True)
+    print(f"  joined {len(parts)} parts into {out.name}")
+    return out
+
+
 def stream_highlights(url, per_stream, length):
     """Download a broadcast's audio, find the loudest moments, then download
     only those sections in HD. Returns list of (clip_path, title)."""
@@ -234,10 +257,16 @@ def main():
     if a.at:
         if "/videos/" not in a.channel:
             sys.exit("--at needs a broadcast link like https://www.twitch.tv/videos/123")
-        st, en = (ms.parse_time(x) for x in a.at.split("-"))
-        path = download_section(a.channel, st, en)
-        hook = ms.parse_time(a.hook) - st if a.hook else None
-        ms.make_short(path, SimpleNamespace(start="0", end=None, length=en - st, title=a.title,
+        ranges = [tuple(ms.parse_time(x) for x in r.split("-")) for r in a.at.split(",")]
+        parts = [download_section(a.channel, st, en) for st, en in ranges]
+        hook_abs = ms.parse_time(a.hook) if a.hook else None
+        hook, offset = None, 0.0   # map the hook time onto the joined timeline
+        for st, en in ranges:
+            if hook_abs is not None and st <= hook_abs <= en:
+                hook = offset + hook_abs - st
+            offset += en - st
+        path = parts[0] if len(parts) == 1 else join_parts(parts, ranges)
+        ms.make_short(path, SimpleNamespace(start="0", end=None, length=offset, title=a.title,
                                             style=a.style, viral=a.viral, hook=hook))
         return
 
