@@ -62,3 +62,12 @@ Cut an exact moment from a broadcast and open the short on its payoff:
 ```bash
 python3 twitch_clips.py https://www.twitch.tv/videos/2949052807 --at 33:17-33:56 --hook 33:29.5 --viral --title "the highway said NO 💀"
 ```
+
+More options for `--at` montages:
+
+```bash
+# 2nd part at 2x speed, no jump-ahead opening, heavy outlined caption (no white box)
+python3 twitch_clips.py https://www.twitch.tv/videos/2949263511 \
+  --at 21:13.5-21:35,3:02-3:39x2 --no-hook --viral --caption-style outline \
+  --title "crouch money glitch in GTA 6"
+```

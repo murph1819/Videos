@@ -160,19 +160,23 @@ def download_section(url, a, b):
     return out
 
 
-def join_parts(parts, ranges):
-    """Join several downloaded sections into one montage clip (trimmed exactly)."""
+def join_parts(parts, ranges, speeds=None):
+    """Join downloaded sections into one montage clip (trimmed exactly), with an
+    optional speed-up per section."""
+    speeds = speeds or [1.0] * len(parts)
     import subprocess
     out = parts[0].with_name(parts[0].stem + f"_montage{len(parts)}.mp4")
+    out.unlink(missing_ok=True)
     cmd = ["ffmpeg", "-y", "-v", "error"]
     g = []
     for i, (p, (st, en)) in enumerate(zip(parts, ranges)):
         cmd += ["-i", str(p)]
         # sections are downloaded from the nearest keyframe, so trim from the end
+        sp = speeds[i]
         g.append(f"[{i}:v]trim=start={max(0, ms.duration_of(p) - (en - st)):.2f},"
-                 f"setpts=PTS-STARTPTS,fps=30,scale=1920:1080,setsar=1[v{i}];"
+                 f"setpts=(PTS-STARTPTS)/{sp},fps=30,scale=1920:1080,setsar=1[v{i}];"
                  f"[{i}:a]atrim=start={max(0, ms.duration_of(p) - (en - st)):.2f},"
-                 f"asetpts=PTS-STARTPTS,aresample=48000[a{i}]")
+                 f"asetpts=PTS-STARTPTS,atempo={sp},aresample=48000[a{i}]")
     g.append("".join(f"[v{i}][a{i}]" for i in range(len(parts))) +
              f"concat=n={len(parts)}:v=1:a=1[v][a]")
     cmd += ["-filter_complex", ";".join(g), "-map", "[v]", "-map", "[a]",
@@ -250,6 +254,10 @@ def main():
                    help="seconds per highlight from broadcasts (default 30)")
     p.add_argument("--at", metavar="START-END",
                    help="cut an exact part of a broadcast, e.g. 33:17-33:56")
+    p.add_argument("--caption-style", choices=["box", "outline"], default="box",
+                   help="box = black text on white box; outline = heavy white text, black outline")
+    p.add_argument("--no-hook", action="store_true",
+                   help="don't open on the payoff moment; start from the beginning")
     p.add_argument("--hook", metavar="TIME",
                    help="with --at: the payoff moment to open the short on, e.g. 33:29")
     a = p.parse_args()
@@ -257,17 +265,23 @@ def main():
     if a.at:
         if "/videos/" not in a.channel:
             sys.exit("--at needs a broadcast link like https://www.twitch.tv/videos/123")
-        ranges = [tuple(ms.parse_time(x) for x in r.split("-")) for r in a.at.split(",")]
+        ranges, speeds = [], []
+        for r in a.at.split(","):           # "3:02-3:39" or "3:02-3:39x2" (2x speed)
+            r, _, sp = r.partition("x")
+            ranges.append(tuple(ms.parse_time(x) for x in r.split("-")))
+            speeds.append(float(sp) if sp else 1.0)
         parts = [download_section(a.channel, st, en) for st, en in ranges]
         hook_abs = ms.parse_time(a.hook) if a.hook else None
         hook, offset = None, 0.0   # map the hook time onto the joined timeline
-        for st, en in ranges:
+        for (st, en), sp in zip(ranges, speeds):
             if hook_abs is not None and st <= hook_abs <= en:
-                hook = offset + hook_abs - st
-            offset += en - st
-        path = parts[0] if len(parts) == 1 else join_parts(parts, ranges)
+                hook = offset + (hook_abs - st) / sp
+            offset += (en - st) / sp
+        path = (parts[0] if len(parts) == 1 and speeds[0] == 1
+                else join_parts(parts, ranges, speeds))
         ms.make_short(path, SimpleNamespace(start="0", end=None, length=offset, title=a.title,
-                                            style=a.style, viral=a.viral, hook=hook))
+                                            style=a.style, viral=a.viral, hook=hook,
+                                            no_hook=a.no_hook, caption_style=a.caption_style))
         return
 
     if a.streams or "/videos/" in a.channel:

@@ -205,7 +205,11 @@ def make_viral(src, start, length, out, args):
     if getattr(args, "hook", None) is not None:   # hand-picked payoff moment
         loudest = float(args.hook)
         peaks = sorted(set(peaks) | {loudest})
-    cap = viral.caption_png(args.title, out.with_suffix(".caption.png")) if args.title else None
+    if getattr(args, "no_hook", False):
+        loudest = None
+    cap = (viral.caption_png(args.title, out.with_suffix(".caption.png"),
+                             style=getattr(args, "caption_style", "box"))
+           if args.title else None)
     graph, total, hook = viral.build(length, peaks, loudest, args.style, audio, bool(cap))
     cmd = ["ffmpeg", "-y", "-v", "error",
            "-ss", f"{start:.2f}", "-t", f"{length:.2f}", "-i", str(src)]
@@ -241,6 +245,10 @@ def main():
     p.add_argument("--style", choices=["blur", "crop"], default="blur",
                    help="blur = whole frame on blurred background (default); "
                         "crop = zoomed center crop that fills the screen")
+    p.add_argument("--caption-style", choices=["box", "outline"], default="box",
+                   help="box = black text on white box; outline = heavy white text, black outline")
+    p.add_argument("--no-hook", action="store_true",
+                   help="viral edit without jumping to the best moment first")
     p.add_argument("--viral", action="store_true",
                    help="viral edit: hook-first, punch-in zooms on hits, "
                         "meme caption box with emoji, color boost, progress bar")

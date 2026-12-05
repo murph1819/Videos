@@ -18,6 +18,7 @@ W, H = 1080, 1920
 FPS = 30
 BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 EMOJI = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
+HEAVY = "/usr/share/fonts/opentype/inter/InterDisplay-Black.otf"
 
 
 # ---------- audio analysis ----------
@@ -64,11 +65,16 @@ def _is_emoji(ch):
     return o >= 0x1F000 or 0x2600 <= o <= 0x27BF or 0x2B00 <= o <= 0x2BFF
 
 
-def caption_png(text, out_path, size=66, max_w=940):
-    """TikTok-style caption: black bold text on a white rounded box, with
-    real color emoji."""
+def caption_png(text, out_path, size=66, max_w=940, style="box"):
+    """Caption image with real color emoji.
+    style="box":     black bold text on a white rounded box (TikTok style)
+    style="outline": big heavy white text with a thick black outline, no box"""
+    import os
     from PIL import Image, ImageDraw, ImageFont
-    font = ImageFont.truetype(BOLD, size)
+    outline = style == "outline"
+    if outline:
+        size = int(size * 1.35)
+    font = ImageFont.truetype(HEAVY if outline and os.path.exists(HEAVY) else BOLD, size)
     efont = ImageFont.truetype(EMOJI, 109)   # Noto emoji only renders at 109
     esz = int(size * 1.15)
     emoji_cache = {}
@@ -117,7 +123,9 @@ def caption_png(text, out_path, size=66, max_w=940):
     box_h = line_h * len(lines) + pad_y * 2
     img = Image.new("RGBA", (box_w, box_h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((0, 0, box_w - 1, box_h - 1), radius=26, fill=(255, 255, 255, 255))
+    stroke = max(6, size // 9) if outline else 0
+    if not outline:
+        d.rounded_rectangle((0, 0, box_w - 1, box_h - 1), radius=26, fill=(255, 255, 255, 255))
     for li, (words, lw) in enumerate(lines):
         x = (box_w - lw) / 2
         y = pad_y + li * line_h
@@ -131,8 +139,13 @@ def caption_png(text, out_path, size=66, max_w=940):
                     im = emoji_img(p)
                     img.alpha_composite(im, (int(x), int(y + (line_h - esz) / 2)))
                 else:
-                    d.text((x, y + (line_h - size) / 2 - size * 0.08), p,
-                           font=font, fill=(0, 0, 0, 255))
+                    if outline:
+                        d.text((x, y + (line_h - size) / 2 - size * 0.08), p, font=font,
+                               fill=(255, 255, 255, 255), stroke_width=stroke,
+                               stroke_fill=(0, 0, 0, 255))
+                    else:
+                        d.text((x, y + (line_h - size) / 2 - size * 0.08), p,
+                               font=font, fill=(0, 0, 0, 255))
                 x += piece_w(p)
     img.save(out_path)
     return out_path
