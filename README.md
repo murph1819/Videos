@@ -47,3 +47,12 @@ python3 twitch_clips.py https://clips.twitch.tv/Slug      # one specific clip
 
 Picks your most-viewed clips, downloads them to `Clips/twitch/`, and makes a short
 from each in `Finished/`. Clips already done are skipped.
+
+No clips? Pull highlights straight from your past broadcasts. It grabs only the
+audio first to find the loudest moments, then downloads just those parts in HD:
+
+```bash
+python3 twitch_clips.py YOUR_CHANNEL --streams 3 --viral               # 3 highlights from each of last 3 streams
+python3 twitch_clips.py YOUR_CHANNEL --streams 1 --per-stream 5 --length 45
+python3 twitch_clips.py https://www.twitch.tv/videos/123456789 --viral  # one broadcast
+```

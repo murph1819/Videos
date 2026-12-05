@@ -8,6 +8,11 @@ Usage examples:
   python3 twitch_clips.py YOUR_CHANNEL --list             # just show clips, don't download
   python3 twitch_clips.py https://clips.twitch.tv/SomeClipSlug --viral --title "chat 😭"
 
+  # No clips? Pull highlights straight from your past broadcasts:
+  python3 twitch_clips.py YOUR_CHANNEL --streams 3            # 3 best moments from each of last 3 streams
+  python3 twitch_clips.py YOUR_CHANNEL --streams 1 --per-stream 5 --viral
+  python3 twitch_clips.py https://www.twitch.tv/videos/123456 --viral
+
 Clips are saved in Clips/twitch/, shorts in Finished/. Nothing is uploaded or pushed.
 Already-processed clips are skipped, so it's safe to run again.
 """
@@ -72,6 +77,113 @@ def download_clip(url):
     return path, info
 
 
+# ---------- past broadcasts (VODs) ----------
+
+def list_streams(channel, n):
+    url = f"https://www.twitch.tv/{channel}/videos?filter=archives&sort=time"
+    print(f"> finding last {n} broadcasts on twitch.tv/{channel}")
+    try:
+        with _ydl({"extract_flat": True, "playlistend": n}) as y:
+            info = y.extract_info(url, download=False)
+    except Exception as e:
+        _fail(e)
+    return [v["url"] for v in (info.get("entries") or []) if v][:n]
+
+
+def _per_second_energy(audio_path):
+    import array, subprocess
+    rate = 8000
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(audio_path), "-ac", "1",
+                          "-ar", str(rate), "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout
+    smp = array.array("h")
+    smp.frombytes(raw[: len(raw) - len(raw) % 2])
+    return [sum(x * x for x in smp[i:i + rate:16]) / max(1, len(smp[i:i + rate:16]))
+            for i in range(0, len(smp), rate)]
+
+
+def find_highlights(energy, length, count, skip_start=60):
+    """Start times of the `count` loudest non-overlapping `length`-second windows."""
+    L = int(length)
+    if len(energy) <= L:
+        return [0]
+    sums, cur = [], sum(energy[:L])
+    for st in range(len(energy) - L + 1):
+        if st:
+            cur += energy[st + L - 1] - energy[st - 1]
+        sums.append(cur)
+    picks = []
+    for st in sorted(range(len(sums)), key=lambda i: sums[i], reverse=True):
+        if st < skip_start and len(sums) > skip_start + L:
+            continue
+        if all(abs(st - q) >= L + 5 for q in picks):
+            picks.append(st)
+        if len(picks) == count:
+            break
+    return sorted(picks)
+
+
+def _ffmpeg_proxy_opts():
+    """ffmpeg (used for partial downloads) ignores HTTPS_PROXY, so pass it on
+    explicitly when there is one (e.g. in a cloud sandbox)."""
+    import os
+    proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+    if not proxy:
+        return {}
+    args = ["-http_proxy", proxy]
+    ca = os.environ.get("SSL_CERT_FILE") or "/root/.ccr/ca-bundle.crt"
+    if os.path.exists(ca):
+        args += ["-ca_file", ca]
+    return {"external_downloader_args": {"ffmpeg_i": args}}
+
+
+def stream_highlights(url, per_stream, length):
+    """Download a broadcast's audio, find the loudest moments, then download
+    only those sections in HD. Returns list of (clip_path, title)."""
+    import yt_dlp
+    work = TWITCH_DIR / ".audio"
+    work.mkdir(parents=True, exist_ok=True)
+    try:
+        with _ydl() as y:
+            meta = y.extract_info(url, download=False)
+    except Exception as e:
+        _fail(e)
+    vid, title = meta["id"], meta.get("title") or ""
+    print(f"> broadcast {vid}: {title[:60]} ({(meta.get('duration') or 0) / 60:.0f} min)")
+    audio = work / f"{vid}.m4a"
+    if not audio.exists():
+        print("  downloading audio to find the best moments...")
+        try:
+            with _ydl({"format": "Audio_Only/worstaudio/worst",
+                       "outtmpl": str(work / f"{vid}.%(ext)s")}) as y:
+                info = y.extract_info(url, download=True)
+                got = ms.Path(y.prepare_filename(info))
+                if got != audio:
+                    got.rename(audio)
+        except Exception as e:
+            _fail(e)
+    starts = find_highlights(_per_second_energy(audio), length, per_stream)
+    clips = []
+    for st in starts:
+        a, b = max(0, st - 1), st + length + 1
+        out = TWITCH_DIR / f"stream{vid}_{st // 3600:d}h{st % 3600 // 60:02d}m{st % 60:02d}s.mp4"
+        clips.append((out, title))
+        if out.exists():
+            print(f"  already have {out.name}")
+            continue
+        print(f"  downloading {st // 60}:{st % 60:02d} - {(st + int(length)) // 60}:"
+              f"{(st + int(length)) % 60:02d} in HD")
+        try:
+            with _ydl({**_ffmpeg_proxy_opts(), "format": "1080p/best[height<=1080]/best",
+                       "outtmpl": str(out.with_suffix(".%(ext)s")),
+                       "download_ranges": yt_dlp.utils.download_range_func(None, [(a, b)]),
+                       "merge_output_format": "mp4"}) as y:
+                y.download([url])
+        except Exception as e:
+            _fail(e)
+    return clips
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -85,14 +197,37 @@ def main():
     p.add_argument("--title", help="caption for every short (default: none)")
     p.add_argument("--clip-title", action="store_true",
                    help="use each clip's Twitch title as its caption")
+    p.add_argument("--streams", type=int, metavar="N",
+                   help="pull highlights from your last N broadcasts instead of clips")
+    p.add_argument("--per-stream", type=int, default=3,
+                   help="highlights per broadcast (default 3)")
+    p.add_argument("--length", type=float, default=30,
+                   help="seconds per highlight from broadcasts (default 30)")
     a = p.parse_args()
+
+    if a.streams or "/videos/" in a.channel:
+        urls = ([a.channel] if "/videos/" in a.channel
+                else list_streams(a.channel.lstrip("@").lower(), a.streams))
+        if not urls:
+            sys.exit("  no past broadcasts found")
+        for u in urls:
+            for path, stitle in stream_highlights(u, a.per_stream, a.length):
+                out = ms.FINISHED / f"{path.stem}_short.mp4"
+                if out.exists():
+                    print(f"  short already made: {out.name}")
+                    continue
+                title = a.title or (stitle if a.clip_title else None)
+                ms.make_short(path, SimpleNamespace(start="0", end=None, length=a.length + 2,
+                                                    title=title, style=a.style, viral=a.viral))
+        return
 
     if a.channel.startswith(("http://", "https://")):
         clips = [{"url": a.channel, "title": "", "view_count": None}]
     else:
         clips = list_clips(a.channel.lstrip("@").lower(), a.range, a.top)
         if not clips:
-            sys.exit("  no clips found in that time range")
+            sys.exit("  no clips found in that time range. Try --streams 3 to pull "
+                     "highlights from your past broadcasts instead.")
         for i, c in enumerate(clips, 1):
             views = c.get("view_count")
             print(f"  {i}. {c.get('title') or c.get('id')}"
