@@ -256,6 +256,8 @@ def main():
                    help="cut an exact part of a broadcast, e.g. 33:17-33:56")
     p.add_argument("--caption-style", choices=["box", "outline"], default="box",
                    help="box = black text on white box; outline = heavy white text, black outline")
+    p.add_argument("--title-font", help="title font: a .ttf path or Anton / LuckiestGuy / Bangers")
+    p.add_argument("--title-color", help="title text color, e.g. yellow or #FFD600")
     p.add_argument("--no-hook", action="store_true",
                    help="don't open on the payoff moment; start from the beginning")
     p.add_argument("--voice-captions", action="store_true",
@@ -305,7 +307,8 @@ def main():
         ms.make_short(path, SimpleNamespace(start="0", end=None, length=offset, title=a.title,
                                             style=a.style, viral=a.viral, hook=hook,
                                             no_hook=a.no_hook, caption_style=a.caption_style,
-                                            subs=subs))
+                                            subs=subs, title_font=a.title_font,
+                                            title_color=a.title_color))
         return
 
     if a.streams or "/videos/" in a.channel:

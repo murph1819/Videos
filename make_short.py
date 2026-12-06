@@ -196,6 +196,18 @@ def make_short(src, args):
     print(f"  saved {out.relative_to(ROOT)}")
 
 
+def _font(name):
+    """A font file path, or a font name from the fonts/ folder (e.g. LuckiestGuy)."""
+    if not name:
+        return None
+    if Path(name).exists():
+        return name
+    found = sorted((ROOT / "fonts").glob(f"{name}*"))
+    if not found:
+        sys.exit(f"font not found: {name} (put .ttf files in fonts/)")
+    return found[0]
+
+
 def make_viral(src, start, length, out, args):
     import viral
     audio = has_audio(src)
@@ -208,7 +220,9 @@ def make_viral(src, start, length, out, args):
     if getattr(args, "no_hook", False):
         loudest = None
     cap = (viral.caption_png(args.title, out.with_suffix(".caption.png"),
-                             style=getattr(args, "caption_style", "box"))
+                             style=getattr(args, "caption_style", "box"),
+                             font_path=_font(getattr(args, "title_font", None)),
+                             fill=getattr(args, "title_color", None))
            if args.title else None)
     subs = list(getattr(args, "subs", None) or [])
     if getattr(args, "voice_captions", False) and audio and not subs:
@@ -262,6 +276,9 @@ def main():
                         "crop = zoomed center crop that fills the screen")
     p.add_argument("--caption-style", choices=["box", "outline"], default="box",
                    help="box = black text on white box; outline = heavy white text, black outline")
+    p.add_argument("--title-font", help="font for the title: a .ttf path or a name in fonts/ "
+                        "(Anton, LuckiestGuy, Bangers)")
+    p.add_argument("--title-color", help="title text color, e.g. yellow or #FFD600")
     p.add_argument("--no-hook", action="store_true",
                    help="viral edit without jumping to the best moment first")
     p.add_argument("--voice-captions", action="store_true",

@@ -64,16 +64,21 @@ def _is_emoji(ch):
     return o >= 0x1F000 or 0x2600 <= o <= 0x27BF or 0x2B00 <= o <= 0x2BFF
 
 
-def caption_png(text, out_path, size=66, max_w=940, style="box"):
+def caption_png(text, out_path, size=66, max_w=940, style="box", font_path=None, fill=None):
     """Caption image with real color emoji.
     style="box":     black bold text on a white rounded box (TikTok style)
-    style="outline": big heavy white text with a thick black outline, no box"""
+    style="outline": big heavy white text with a thick black outline, no box
+    font_path / fill override the font file and text color (e.g. "#FFD600")."""
     import os
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageColor, ImageDraw, ImageFont
     outline = style == "outline"
     if outline:
         size = int(size * 1.35)
-    font = ImageFont.truetype(HEAVY if outline and os.path.exists(HEAVY) else BOLD, size)
+    if font_path:
+        font = ImageFont.truetype(str(font_path), size)
+    else:
+        font = ImageFont.truetype(HEAVY if outline and os.path.exists(HEAVY) else BOLD, size)
+    color = ImageColor.getrgb(fill) + (255,) if fill else None
     efont = ImageFont.truetype(EMOJI, 109)   # Noto emoji only renders at 109
     esz = int(size * 1.15)
     emoji_cache = {}
@@ -140,11 +145,11 @@ def caption_png(text, out_path, size=66, max_w=940, style="box"):
                 else:
                     if outline:
                         d.text((x, y + (line_h - size) / 2 - size * 0.08), p, font=font,
-                               fill=(255, 255, 255, 255), stroke_width=stroke,
+                               fill=color or (255, 255, 255, 255), stroke_width=stroke,
                                stroke_fill=(0, 0, 0, 255))
                     else:
                         d.text((x, y + (line_h - size) / 2 - size * 0.08), p,
-                               font=font, fill=(0, 0, 0, 255))
+                               font=font, fill=color or (0, 0, 0, 255))
                 x += piece_w(p)
     img.save(out_path)
     return out_path
