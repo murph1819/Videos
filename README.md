@@ -93,3 +93,13 @@ Swear words are softened (f*ck) automatically. Needs `pip install faster-whisper
 ```bash
 python3 twitch_clips.py https://www.twitch.tv/videos/2949263511 --at 2:37-2:42,2:49-3:02,3:02-3:39x2,4:31-4:47 --no-hook --viral --caption-style outline --title "crouch money glitch in GTA 6" --title-font LuckiestGuy --title-color "#FFD600"
 ```
+
+## Twitch chat: who said what
+
+```bash
+python3 twitch_chat.py grumpychees_
+```
+
+Prints every chat message from your last 5 broadcasts: time in the stream, date/time (UTC), username and message.
+Use `--streams 10` for more broadcasts, a `https://www.twitch.tv/videos/<id>` link for one broadcast, and `--save` to also write `Chat/<id>.txt` (kept off GitHub).
+Accounts Twitch has since banned or deleted, usually spam bots, show as "(deleted/banned account)".
