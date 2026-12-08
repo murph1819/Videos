@@ -146,8 +146,13 @@ def download_section(url, a, b):
     vid = url.rstrip("/").split("/")[-1]
     out = TWITCH_DIR / f"streamv{vid}_{int(a) // 3600:d}h{int(a) % 3600 // 60:02d}m{int(a) % 60:02d}s.mp4"
     if out.exists():
-        print(f"  already have {out.name}")
-        return out
+        # reuse only if it covers this exact range (same start, same length
+        # plus a few seconds of keyframe pre-roll); otherwise download again
+        import make_short as ms
+        if (b - a) <= ms.duration_of(out) <= (b - a) + 15:
+            print(f"  already have {out.name}")
+            return out
+        out.unlink()
     print(f"  downloading {int(a) // 60}:{int(a) % 60:02d} - {int(b) // 60}:{int(b) % 60:02d} in HD")
     try:
         with _ydl({**_ffmpeg_proxy_opts(), "format": "1080p/best[height<=1080]/best",
