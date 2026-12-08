@@ -235,3 +235,210 @@ def build(length, peaks, hook_peak, style, has_audio, has_caption, sub_times=(),
     if has_audio:
         g.append("[ca0]loudnorm=I=-14:TP=-1.5:LRA=11[a]")
     return ";".join(g), total, hook
+
+
+# ---------- "grumpy" style (default) ----------
+# Gradient condensed title on the blurred top band, a big 4:5 gameplay window,
+# word-by-word voice captions with the spoken word in yellow, and a social
+# handle bar with Twitch / TikTok / Instagram / YouTube icons.
+
+ROOT = Path(__file__).resolve().parent
+ANTON = ROOT / "fonts" / "Anton-Regular.ttf"
+MONTSERRAT = ROOT / "fonts" / "Montserrat.ttf"
+ICONS = ROOT / "assets" / "icons"
+G_TOP, G_H = 328, 1350            # gameplay window: y position and height (1080 wide)
+TITLE_Y, CAPTION_Y, HANDLE_Y = 240, 1445, 1676   # vertical centers
+GRADIENT = [(0.0, (61, 99, 255)), (0.35, (160, 92, 255)),
+            (0.65, (255, 79, 163)), (1.0, (255, 164, 92))]
+
+
+def _wrap(words, font, max_w, space):
+    lines, cur = [], []
+    for w in words:
+        if cur and font.getlength(" ".join(cur + [w])) > max_w:
+            lines.append(cur); cur = []
+        cur.append(w)
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def _shadow(img, offset=(0, 7), blur=6, alpha=170):
+    from PIL import Image, ImageFilter
+    a = img.getchannel("A").point(lambda v: v * alpha // 255)
+    sh = Image.new("RGBA", img.size, (10, 6, 25, 0))
+    sh.putalpha(a)
+    sh = sh.filter(ImageFilter.GaussianBlur(blur))
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    out.alpha_composite(sh, offset)
+    out.alpha_composite(img)
+    return out
+
+
+def gradient_title_png(text, out_path, size=68, max_w=520):
+    """Uppercase condensed title with a blue > purple > pink > orange gradient."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    font = ImageFont.truetype(str(ANTON), size)
+    text = "".join(ch for ch in text if not _is_emoji(ch) and ch not in "\ufe0f\u200d").strip()
+    lines = _wrap(text.upper().split(), font, max_w, font.getlength(" "))
+    lh = int(size * 1.12)
+    pad = 24
+    w = int(max(font.getlength(" ".join(l)) for l in lines)) + pad * 2
+    h = lh * len(lines) + pad * 2
+    mask = Image.new("L", (w, h), 0)
+    edge = Image.new("L", (w, h), 0)
+    dm, de = ImageDraw.Draw(mask), ImageDraw.Draw(edge)
+    for i, l in enumerate(lines):
+        s = " ".join(l)
+        x, y = (w - font.getlength(s)) / 2, pad + i * lh - size * 0.12
+        de.text((x, y), s, font=font, fill=255, stroke_width=5, stroke_fill=255)
+        dm.text((x, y), s, font=font, fill=255)
+    ys, xs = np.mgrid[0:h, 0:w]
+    t = np.clip(0.5 * xs / w + 0.5 * ys / h, 0, 1)
+    rgb = np.zeros((h, w, 3))
+    for (a, ca), (b, cb) in zip(GRADIENT, GRADIENT[1:]):
+        m = (t >= a) & (t <= b)
+        f = ((t - a) / (b - a))[m][:, None]
+        rgb[m] = np.array(ca) + (np.array(cb) - np.array(ca)) * f
+    fill = Image.fromarray(rgb.astype("uint8")).convert("RGBA")
+    fill.putalpha(mask)
+    img = Image.new("RGBA", (w, h), (27, 18, 48, 0))
+    img.putalpha(edge)                       # dark outline
+    img = Image.composite(Image.new("RGBA", (w, h), (27, 18, 48, 255)), img, edge)
+    img.alpha_composite(fill)
+    _shadow(img).save(out_path)
+    return out_path
+
+
+def karaoke_png(words, hi, out_path, size=66, box=(1080, 260)):
+    """One caption frame: the chunk in white, the word being said in yellow."""
+    from PIL import Image, ImageDraw, ImageFont
+    font = ImageFont.truetype(str(MONTSERRAT), size)
+    try:
+        font.set_variation_by_name("Black")
+    except Exception:
+        pass
+    words = [w.upper() for w in words]
+    space = font.getlength(" ")
+    lines = _wrap(words, font, 940, space)
+    img = Image.new("RGBA", box, (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    lh = int(size * 1.18)
+    y0 = (box[1] - lh * len(lines)) / 2
+    k = 0
+    for li, l in enumerate(lines):
+        x = (box[0] - font.getlength(" ".join(l))) / 2
+        for w in l:
+            color = (255, 210, 30, 255) if k == hi else (255, 255, 255, 255)
+            d.text((x, y0 + li * lh), w, font=font, fill=color,
+                   stroke_width=4, stroke_fill=(0, 0, 0, 255))
+            x += font.getlength(w) + space
+            k += 1
+    _shadow(img, offset=(0, 6), blur=5, alpha=150).save(out_path)
+    return out_path
+
+
+def handle_png(handle, out_path, icons=("twitch", "tiktok", "instagram", "youtube")):
+    """Dark rounded bar with app icons and your @handle."""
+    from PIL import Image, ImageDraw, ImageFont
+    font = ImageFont.truetype(str(ANTON), 54)
+    tile, gap, pad, h = 52, 9, 14, 74
+    tw = font.getlength(handle)
+    w = int(pad + len(icons) * (tile + gap) + 10 + tw + pad + 6)
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(img).rounded_rectangle((0, 0, w - 1, h - 1), radius=26,
+                                          fill=(18, 16, 28, 200))
+    x = pad
+    for n in icons:
+        im = Image.open(ICONS / f"{n}.png").convert("RGBA").resize((tile, tile), Image.LANCZOS)
+        img.alpha_composite(im, (x, (h - tile) // 2))
+        x += tile + gap
+    ImageDraw.Draw(img).text((x + 10, h / 2), handle, font=font, fill="white", anchor="lm")
+    img.save(out_path)
+    return out_path
+
+
+def caption_track(entries, total, hd, tmpdir):
+    """Write a concat list that plays caption frames at the right times.
+    entries: [(words, hi, start, end)] on the main timeline; hd = hook length."""
+    from PIL import Image
+    tmpdir = Path(tmpdir)
+    tmpdir.mkdir(parents=True, exist_ok=True)
+    blank = tmpdir / "blank.png"
+    Image.new("RGBA", (1080, 260), (0, 0, 0, 0)).save(blank)
+    rows, t = [], 0.0
+    for i, (words, hi, a, b) in enumerate(entries):
+        a, b = a + hd, min(b + hd, total)
+        if b <= t + 0.02:
+            continue
+        a = max(a, t)
+        if a > t:
+            rows.append((blank, a - t))
+        f = tmpdir / f"k{i:04d}.png"
+        karaoke_png(words, hi, f)
+        rows.append((f, b - a))
+        t = b
+    rows.append((blank, max(0.1, total - t)))
+    lst = tmpdir / "captions.txt"
+    with open(lst, "w") as fh:
+        for f, d in rows:
+            fh.write(f"file '{f}'\nduration {d:.3f}\n")
+        fh.write(f"file '{rows[-1][0]}'\n")
+    return lst
+
+
+def build_grumpy(length, hook_peak, has_audio, title_in=None, track_in=None, handle_in=None):
+    """Filter graph for the grumpy style. Returns (filter_complex, total, hook).
+    *_in are ffmpeg input indexes (None = not used)."""
+    hook = None
+    if hook_peak is not None and hook_peak > 3:
+        hook = (max(0, hook_peak - 0.6), min(length, hook_peak + 0.9))
+    hd = (hook[1] - hook[0]) if hook else 0.0
+    total = hd + length
+    g = []
+    if hook:
+        g.append("[0:v]split=2[va][vb]")
+        g.append(f"[va]trim={hook[0]:.2f}:{hook[1]:.2f},setpts=PTS-STARTPTS[hv]")
+        g.append("[vb]setpts=PTS-STARTPTS[mv]")
+        if has_audio:
+            g.append("[0:a]asplit=2[aa][ab]")
+            g.append(f"[aa]atrim={hook[0]:.2f}:{hook[1]:.2f},asetpts=PTS-STARTPTS[ha]")
+            g.append("[ab]asetpts=PTS-STARTPTS[ma]")
+            g.append("[hv][ha][mv][ma]concat=n=2:v=1:a=1[cv][ca0]")
+        else:
+            g.append("[hv][mv]concat=n=2:v=1:a=0[cv]")
+    else:
+        g.append("[0:v]setpts=PTS-STARTPTS[cv]")
+        if has_audio:
+            g.append("[0:a]asetpts=PTS-STARTPTS[ca0]")
+    # blurred full-screen background + a big 4:5 gameplay window
+    g.append(f"[cv]fps={FPS},eq=saturation=1.2:contrast=1.05,unsharp=5:5:0.5,split=2[bg][fg]")
+    g.append(f"[bg]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+             f"boxblur=24:2,eq=brightness=-0.12[bgb]")
+    g.append(f"[fg]crop='min(iw,ih*4/5)':ih,scale={W}:{G_H}[fgs]")
+    g.append(f"[bgb][fgs]overlay=0:{G_TOP},setsar=1[base]")
+    if hook:   # quick white flash where the hook cuts back to the start
+        g.append(f"[base]drawbox=x=0:y=0:w=iw:h=ih:color=white@0.7:t=fill:"
+                 f"enable='between(t,{hd:.2f},{hd + 0.07:.2f})'[base2]")
+    last = "base2" if hook else "base"
+    steps = []
+    if title_in is not None:
+        steps.append((title_in, f"(W-w)/2:{TITLE_Y}-h/2"))
+    if handle_in is not None:
+        steps.append((handle_in, f"(W-w)/2:{HANDLE_Y}-h/2"))
+    if track_in is not None:
+        steps.append((f"{track_in}", f"0:{CAPTION_Y}-h/2"))
+    for i, (idx, pos) in enumerate(steps):
+        src = f"[{idx}:v]"
+        if str(idx) == str(track_in):
+            g.append(f"[{idx}:v]fps={FPS},format=rgba[trk]")
+            src = "[trk]"
+        out = "[v]" if i == len(steps) - 1 else f"[o{i}]"
+        g.append(f"[{last}]{src}overlay={pos}:eof_action=pass{out}")
+        last = f"o{i}"
+    if not steps:
+        g.append(f"[{last}]null[v]")
+    if has_audio:
+        g.append("[ca0]loudnorm=I=-14:TP=-1.5:LRA=11[a]")
+    return ";".join(g), total, hook

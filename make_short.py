@@ -175,6 +175,8 @@ def make_short(src, args):
     FINISHED.mkdir(exist_ok=True)
     out = FINISHED / f"{src.stem}_short.mp4"
     print(f"> {src.name}: {start:.1f}s to {start + length:.1f}s ({how})")
+    if getattr(args, "style", "grumpy") == "grumpy":
+        return make_grumpy(src, start, length, out, args)
     if args.viral:
         return make_viral(src, start, length, out, args)
     tpath = title_file(args.title, out) if args.title else None
@@ -206,6 +208,66 @@ def _font(name):
     if not found:
         sys.exit(f"font not found: {name} (put .ttf files in fonts/)")
     return found[0]
+
+
+def make_grumpy(src, start, length, out, args):
+    """Default style: gradient title, big gameplay window, word-by-word captions
+    (spoken word in yellow) and the @handle bar with app icons."""
+    import shutil
+    import viral
+    audio = has_audio(src)
+    hook = None
+    if not getattr(args, "no_hook", False):
+        if getattr(args, "hook", None) is not None:
+            hook = float(args.hook)
+        elif audio:
+            hook = viral.find_peaks(*viral.energy_profile(src, start, length))[1]
+    tmp = out.with_suffix(".parts")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir()
+    inputs, idx = [], {}
+    if args.title:
+        idx["title"] = len(idx) + 1
+        inputs += ["-loop", "1", "-i", str(viral.gradient_title_png(args.title, tmp / "title.png"))]
+    handle = getattr(args, "handle", "@GRUMPYCHEES_")
+    if handle:
+        idx["handle"] = len(idx) + 1
+        inputs += ["-loop", "1", "-i", str(viral.handle_png(handle, tmp / "handle.png"))]
+    entries = list(getattr(args, "karaoke", None) or [])
+    if not entries and getattr(args, "subs", None):     # hand-written captions
+        entries = [(t.split(), len(t.split()) - 1, a, b) for t, a, b in args.subs]
+    if (not entries and audio and not getattr(args, "no_captions", False)):
+        import voice
+        print("  transcribing your voice...")
+        fixes = dict(f.split("=", 1) for f in (getattr(args, "fix", None) or []))
+        entries = voice.karaoke(voice.words(src, skip=start, length=length), fixes=fixes)
+    if getattr(args, "no_captions", False):
+        entries = []
+    hd = 0.0
+    if hook is not None and hook > 3:
+        hd = min(length, hook + 0.9) - max(0, hook - 0.6)
+    if entries:
+        idx["track"] = len(idx) + 1
+        lst = viral.caption_track(entries, hd + length, hd, tmp)
+        inputs += ["-f", "concat", "-safe", "0", "-i", str(lst)]
+    graph, total, hk = viral.build_grumpy(length, hook, audio, idx.get("title"),
+                                          idx.get("track"), idx.get("handle"))
+    cmd = ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{length:.2f}",
+           "-i", str(src)] + inputs + ["-filter_complex", graph, "-map", "[v]"]
+    if audio:
+        cmd += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
+    cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-r", "30", "-t", f"{total:.2f}", "-movflags", "+faststart", str(out)]
+    if hk:
+        print(f"  hook: opens on {start + hk[0]:.1f}s-{start + hk[1]:.1f}s")
+    for w, i, a, b in entries:
+        if i == 0:
+            print(f"    {a:5.1f}s  {' '.join(w).lower()}")
+    try:
+        subprocess.run(cmd, check=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print(f"  saved {out.relative_to(ROOT)} ({total:.1f}s)")
 
 
 def make_viral(src, start, length, out, args):
@@ -273,9 +335,14 @@ def main():
     p.add_argument("--length", type=float, default=30,
                    help="seconds to keep when auto-picking (default 30)")
     p.add_argument("--title", help="caption shown at the top")
-    p.add_argument("--style", choices=["blur", "crop"], default="blur",
-                   help="blur = whole frame on blurred background (default); "
+    p.add_argument("--style", choices=["grumpy", "blur", "crop"], default="grumpy",
+                   help="grumpy = gradient title, big gameplay window, word-by-word captions "
+                        "and @handle bar (default); blur = whole frame on blurred background; "
                         "crop = zoomed center crop that fills the screen")
+    p.add_argument("--handle", default="@GRUMPYCHEES_",
+                   help='handle shown with the app icons (grumpy style); "" to hide it')
+    p.add_argument("--no-captions", action="store_true",
+                   help="grumpy style: no voice captions")
     p.add_argument("--caption-style", choices=["box", "outline"], default="box",
                    help="box = black text on white box; outline = heavy white text, black outline")
     p.add_argument("--title-font", help="font for the title: a .ttf path or a name in fonts/ "

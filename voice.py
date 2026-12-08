@@ -8,6 +8,12 @@ import re
 import subprocess
 
 _model = None
+# phrases speech-to-text invents on quiet audio (YouTube outro habits)
+HALLUCINATIONS = re.compile(
+    r"(thanks?( you)?( so much)? )?for watching[.!]*|"
+    r"(please )?(don't forget to )?((like|share|comment)[,!]? )*(and )?subscribe[.!]*|"
+    r"(please )?don't forget to[^.!?]*|see you (guys )?(in the )?next (one|video|time)[.!]*",
+    re.I)
 CENSOR = {"fuck": "f*ck", "fucking": "f*cking", "shit": "sh*t", "bitch": "b*tch",
           "nigga": "n*gga", "damn": "damn", "ass": "a**"}
 
@@ -73,3 +79,58 @@ def chunks(ws, max_words=5, min_prob=0.5, censor=True, fixes=None, max_show=2.0)
     for i in range(len(out) - 1):                # no overlaps
         out[i][2] = min(out[i][2], out[i + 1][1])
     return [tuple(c) for c in out]
+
+
+def drop_hallucinations(ws):
+    """Remove words that belong to made-up outro phrases ("thanks for watching")."""
+    text, spans, pos = "", [], 0
+    for w in ws:
+        spans.append((pos, pos + len(w[0])))
+        text += w[0] + " "
+        pos += len(w[0]) + 1
+    bad = [m.span() for m in HALLUCINATIONS.finditer(text)]
+    return [w for w, (a, b) in zip(ws, spans)
+            if not any(a < e and b > s_ for s_, e in bad)]
+
+
+def karaoke(ws, max_words=3, min_prob=0.5, censor=True, fixes=None, gap=0.6):
+    """Word-by-word captions: [(chunk_words, highlighted_index, start, end)].
+    Words are grouped in short chunks (max 3); each word is highlighted
+    while it is being said."""
+    ws = drop_hallucinations([w for w in ws if w[3] >= 0.1])
+    groups, cur = [], []
+    for w in ws:
+        if cur and (len(cur) >= max_words or w[1] - cur[-1][2] > gap):
+            groups.append(cur); cur = []
+        cur.append(w)
+        if re.search(r"[.,!?]$", w[0]):
+            groups.append(cur); cur = []
+    if cur:
+        groups.append(cur)
+    out = []
+    for g in groups:
+        if sum(w[3] for w in g) / len(g) < min_prob:
+            continue
+        text = " ".join(w[0] for w in g)
+        for old, new in (fixes or {}).items():
+            text = re.sub(rf"\b{re.escape(old)}\b", new, text, flags=re.I)
+        if censor:
+            text = re.sub(r"[A-Za-z]+", lambda m: CENSOR.get(m.group(0).lower(), m.group(0)), text)
+        words = [re.sub(r"^[^\w*']+|[^\w*'?!]+$", "", x) for x in text.split()]
+        words = [x for x in words if x]
+        if not words:
+            continue
+        if len(words) == len(g):
+            starts = [w[1] for w in g]
+            last_end = g[-1][2]
+        else:                       # a fix changed the word count: spread evenly
+            a, b = g[0][1], g[-1][2]
+            starts = [a + (b - a) * i / len(words) for i in range(len(words))]
+            last_end = b
+        for i in range(len(words)):
+            s = starts[i]
+            e = starts[i + 1] if i + 1 < len(words) else min(last_end + 0.35, s + 1.2)
+            out.append([words, i, s, max(e, s + 0.12)])
+    for i in range(len(out) - 1):
+        out[i][3] = min(out[i][3], out[i + 1][2])
+    return [tuple(x) for x in out]

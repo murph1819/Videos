@@ -16,6 +16,23 @@ python3 make_short.py Clips/                                   # every clip in t
 python3 make_short.py "https://youtu.be/XXXX" --title "NO WAY" # download + make short
 ```
 
+### Default style (grumpy)
+
+Every short is now edited like this automatically (`--style grumpy`, the default):
+
+- **Gradient title** (Anton, blue → purple → pink → orange) on the blurred band at the top. Emoji are left out of titles.
+- **Big 4:5 gameplay window** in the middle with blurred gameplay behind it
+- **Word-by-word voice captions**: short chunks in white, the word being said in yellow. `--no-captions` turns them off; misheard outro phrases like "thanks for watching" are dropped
+- **Handle bar** with Twitch, TikTok, Instagram and YouTube icons and `@GRUMPYCHEES_` (`--handle "@name"` to change it, `--handle ""` to hide it)
+- **Hook first** (opens on the payoff, `--hook TIME` to choose it, `--no-hook` to skip)
+- **No camera shake / zoom pulses**
+
+```bash
+python3 twitch_clips.py https://www.twitch.tv/videos/2952374073 --at 15:15-15:27,16:33-17:12 --title "bro really jumped off the bridge" --hook 16:47.4
+```
+
+Older looks are still there with `--style blur` or `--style crop` (plus `--viral`).
+
 ### Viral edit (`--viral`)
 
 ```bash

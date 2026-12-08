@@ -247,7 +247,12 @@ def main():
     p.add_argument("--top", type=int, default=5, help="how many clips (default 5)")
     p.add_argument("--list", action="store_true", help="only list clips")
     p.add_argument("--viral", action="store_true", help="use the viral edit style")
-    p.add_argument("--style", choices=["blur", "crop"], default="blur")
+    p.add_argument("--style", choices=["grumpy", "blur", "crop"], default="grumpy",
+                   help="grumpy (default) = gradient title, big gameplay window, word-by-word "
+                        "voice captions and @handle bar")
+    p.add_argument("--handle", default="@GRUMPYCHEES_",
+                   help='handle shown with the app icons; "" to hide it')
+    p.add_argument("--no-captions", action="store_true", help="no voice captions")
     p.add_argument("--title", help="caption for every short (default: none)")
     p.add_argument("--clip-title", action="store_true",
                    help="use each clip's Twitch title as its caption")
@@ -294,7 +299,18 @@ def main():
             offset += (en - st) / sp
         path = (parts[0] if len(parts) == 1 and speeds[0] == 1
                 else join_parts(parts, ranges, speeds))
-        subs = []
+        subs, karaoke = [], []
+        if a.style == "grumpy" and not a.subs and not a.no_captions:
+            import voice     # word-by-word captions, each part at normal speed
+            print("  transcribing your voice...")
+            fixes = dict(f.split("=", 1) for f in (a.fix or []))
+            allw, t0 = [], 0.0
+            for p_, (st, en), sp in zip(parts, ranges, speeds):
+                pre = max(0, ms.duration_of(p_) - (en - st))
+                for w, x, y, pr in voice.words(p_, skip=pre, length=en - st):
+                    allw.append((w, t0 + x / sp, t0 + min(y, en - st) / sp, pr))
+                t0 += (en - st) / sp
+            karaoke = voice.karaoke(allw, fixes=fixes)
         if a.subs:              # hand-written captions: JSON [[text, start, end], ...]
             import json
             subs = [tuple(x) for x in json.load(open(a.subs))]
@@ -316,7 +332,8 @@ def main():
                                             no_hook=a.no_hook, caption_style=a.caption_style,
                                             subs=subs, title_font=a.title_font,
                                             title_color=a.title_color,
-                                            punch_in=a.punch_in))
+                                            punch_in=a.punch_in, karaoke=karaoke,
+                                            handle=a.handle, no_captions=a.no_captions))
         return
 
     if a.streams or "/videos/" in a.channel:
@@ -332,7 +349,8 @@ def main():
                     continue
                 title = a.title or (stitle if a.clip_title else None)
                 ms.make_short(path, SimpleNamespace(start="0", end=None, length=a.length + 2,
-                                                    title=title, style=a.style, viral=a.viral))
+                                                    title=title, style=a.style, viral=a.viral,
+                                                    handle=a.handle, no_captions=a.no_captions))
         return
 
     if a.channel.startswith(("http://", "https://")):
@@ -358,7 +376,8 @@ def main():
         title = a.title or (info.get("title") if a.clip_title else None)
         # Twitch clips are already the highlight (max 60s), so keep all of it
         args = SimpleNamespace(start="0", end=None, length=60, title=title,
-                               style=a.style, viral=a.viral)
+                               style=a.style, viral=a.viral, handle=a.handle,
+                               no_captions=a.no_captions)
         ms.make_short(path, args)
 
 
