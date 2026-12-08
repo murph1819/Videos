@@ -6,3 +6,4 @@ Finished/*
 !Finished/.gitkeep
 __pycache__/
 Chat/
+models/
