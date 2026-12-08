@@ -18,6 +18,20 @@ CENSOR = {"fuck": "f*ck", "fucking": "f*cking", "shit": "sh*t", "bitch": "b*tch"
           "nigga": "n*gga", "damn": "damn", "ass": "a**"}
 
 
+_SOFTEN = re.compile(r"(fuck|shit|bitch)", re.I)
+
+
+def censor_text(text):
+    """Soften swear words, also inside longer words (bullshit -> bullsh*t)."""
+    text = re.sub(r"[A-Za-z]+", lambda m: CENSOR.get(m.group(0).lower(), m.group(0)), text)
+    soft = {"fuck": (1, 2), "shit": (2, 3), "bitch": (1, 2)}   # which letter to star
+    def star(m):
+        w = m.group(0)
+        a, b = soft[w.lower()]
+        return w[:a] + "*" + w[b:]
+    return _SOFTEN.sub(star, text)
+
+
 def _get_model(name="medium.en"):
     global _model
     if _model is None:
@@ -71,7 +85,7 @@ def chunks(ws, max_words=5, min_prob=0.5, censor=True, fixes=None, max_show=2.0)
         for old, new in (fixes or {}).items():
             text = re.sub(rf"\b{re.escape(old)}\b", new, text, flags=re.I)
         if censor:
-            text = re.sub(r"[A-Za-z]+", lambda m: CENSOR.get(m.group(0).lower(), m.group(0)), text)
+            text = censor_text(text)
         if text:
             start = g[0][1]
             end = min(g[-1][2] + 0.25, max(g[-1][1] + 0.6, start + 0.5), start + max_show)
@@ -115,7 +129,7 @@ def karaoke(ws, max_words=3, min_prob=0.5, censor=True, fixes=None, gap=0.6):
         for old, new in (fixes or {}).items():
             text = re.sub(rf"\b{re.escape(old)}\b", new, text, flags=re.I)
         if censor:
-            text = re.sub(r"[A-Za-z]+", lambda m: CENSOR.get(m.group(0).lower(), m.group(0)), text)
+            text = censor_text(text)
         words = [re.sub(r"^[^\w*']+|[^\w*'?!]+$", "", x) for x in text.split()]
         words = [x for x in words if x]
         if not words:
