@@ -253,6 +253,8 @@ def main():
     p.add_argument("--handle", default="@GRUMPYCHEES_",
                    help='handle shown with the app icons; "" to hide it')
     p.add_argument("--no-captions", action="store_true", help="no voice captions")
+    p.add_argument("--ai-enhance", action="store_true",
+                   help="AI-upscale the gameplay (sharper, but ~1.5 h per minute of video)")
     p.add_argument("--title", help="caption for every short (default: none)")
     p.add_argument("--clip-title", action="store_true",
                    help="use each clip's Twitch title as its caption")
@@ -333,7 +335,8 @@ def main():
                                             subs=subs, title_font=a.title_font,
                                             title_color=a.title_color,
                                             punch_in=a.punch_in, karaoke=karaoke,
-                                            handle=a.handle, no_captions=a.no_captions))
+                                            handle=a.handle, no_captions=a.no_captions,
+                                            ai_enhance=a.ai_enhance))
         return
 
     if a.streams or "/videos/" in a.channel:
@@ -350,7 +353,8 @@ def main():
                 title = a.title or (stitle if a.clip_title else None)
                 ms.make_short(path, SimpleNamespace(start="0", end=None, length=a.length + 2,
                                                     title=title, style=a.style, viral=a.viral,
-                                                    handle=a.handle, no_captions=a.no_captions))
+                                                    handle=a.handle, no_captions=a.no_captions,
+                                            ai_enhance=a.ai_enhance))
         return
 
     if a.channel.startswith(("http://", "https://")):

@@ -250,8 +250,13 @@ def make_grumpy(src, start, length, out, args):
         idx["track"] = len(idx) + 1
         lst = viral.caption_track(entries, hd + length, hd, tmp)
         inputs += ["-f", "concat", "-safe", "0", "-i", str(lst)]
+    if getattr(args, "ai_enhance", False):
+        import enhance
+        print("  AI-upscaling the gameplay (slow: ~1.5 hours per minute of video)...")
+        idx["fg"] = len(idx) + 1
+        inputs += ["-i", str(enhance.enhance_window(src, start, length, tmp / "ai.mp4"))]
     graph, total, hk = viral.build_grumpy(length, hook, audio, idx.get("title"),
-                                          idx.get("track"), idx.get("handle"))
+                                          idx.get("track"), idx.get("handle"), idx.get("fg"))
     cmd = ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{length:.2f}",
            "-i", str(src)] + inputs + ["-filter_complex", graph, "-map", "[v]"]
     if audio:
@@ -343,6 +348,8 @@ def main():
                    help='handle shown with the app icons (grumpy style); "" to hide it')
     p.add_argument("--no-captions", action="store_true",
                    help="grumpy style: no voice captions")
+    p.add_argument("--ai-enhance", action="store_true",
+                   help="AI-upscale the gameplay (sharper, but ~1.5 h per minute of video)")
     p.add_argument("--caption-style", choices=["box", "outline"], default="box",
                    help="box = black text on white box; outline = heavy white text, black outline")
     p.add_argument("--title-font", help="font for the title: a .ttf path or a name in fonts/ "

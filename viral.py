@@ -388,7 +388,8 @@ def caption_track(entries, total, hd, tmpdir):
     return lst
 
 
-def build_grumpy(length, hook_peak, has_audio, title_in=None, track_in=None, handle_in=None):
+def build_grumpy(length, hook_peak, has_audio, title_in=None, track_in=None, handle_in=None,
+                 fg_in=None):
     """Filter graph for the grumpy style. Returns (filter_complex, total, hook).
     *_in are ffmpeg input indexes (None = not used)."""
     hook = None
@@ -412,11 +413,24 @@ def build_grumpy(length, hook_peak, has_audio, title_in=None, track_in=None, han
         g.append("[0:v]setpts=PTS-STARTPTS[cv]")
         if has_audio:
             g.append("[0:a]asetpts=PTS-STARTPTS[ca0]")
+    if fg_in is not None:      # AI-upscaled gameplay window, cut the same way
+        if hook:
+            g.append(f"[{fg_in}:v]split=2[fa][fb]")
+            g.append(f"[fa]trim={hook[0]:.2f}:{hook[1]:.2f},setpts=PTS-STARTPTS[fha]")
+            g.append("[fb]setpts=PTS-STARTPTS[fmb]")
+            g.append("[fha][fmb]concat=n=2:v=1:a=0[cfg]")
+        else:
+            g.append(f"[{fg_in}:v]setpts=PTS-STARTPTS[cfg]")
     # blurred full-screen background + a big 4:5 gameplay window
-    g.append(f"[cv]fps={FPS},eq=saturation=1.2:contrast=1.05,unsharp=5:5:0.5,split=2[bg][fg]")
+    look = "eq=saturation=1.2:contrast=1.05"
+    if fg_in is not None:
+        g.append(f"[cv]fps={FPS},{look}[bg]")
+        g.append(f"[cfg]fps={FPS},{look},scale={W}:{G_H},setsar=1[fgs]")
+    else:
+        g.append(f"[cv]fps={FPS},{look},unsharp=5:5:0.5,split=2[bg][fg]")
+        g.append(f"[fg]crop='min(iw,ih*4/5)':ih,scale={W}:{G_H}[fgs]")
     g.append(f"[bg]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
              f"boxblur=24:2,eq=brightness=-0.12[bgb]")
-    g.append(f"[fg]crop='min(iw,ih*4/5)':ih,scale={W}:{G_H}[fgs]")
     g.append(f"[bgb][fgs]overlay=0:{G_TOP},setsar=1[base]")
     if hook:   # quick white flash where the hook cuts back to the start
         g.append(f"[base]drawbox=x=0:y=0:w=iw:h=ih:color=white@0.7:t=fill:"

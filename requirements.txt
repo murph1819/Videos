@@ -1,2 +1,5 @@
 yt-dlp
 faster-whisper
+onnxruntime
+numpy
+pillow

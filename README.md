@@ -31,6 +31,8 @@ Every short is now edited like this automatically (`--style grumpy`, the default
 python3 twitch_clips.py https://www.twitch.tv/videos/2952374073 --at 15:15-15:27,16:33-17:12 --title "bro really jumped off the bridge" --hook 16:47.4
 ```
 
+AI upscaling (sharper gameplay, Real-ESRGAN): add `--ai-enhance`. It's slow without a graphics card (about 1.5 hours per minute of video), so use it on the shorts you plan to post.
+
 Older looks are still there with `--style blur` or `--style crop` (plus `--viral`).
 
 ### Viral edit (`--viral`)
