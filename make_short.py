@@ -255,7 +255,16 @@ def make_grumpy(src, start, length, out, args):
     if getattr(args, "ai_enhance", False):
         import enhance
         print("  AI-upscaling the gameplay (slow: ~1.5 hours per minute of video)...")
-        ai = enhance.enhance_window(src, start, length, tmp / "ai.mp4")
+        cache = CLIPS / "ai" / f"{src.stem}_{start:.2f}_{length:.2f}.mp4"
+        if cache.exists():
+            print(f"  reusing AI upscale {cache.name}")
+            ai = cache
+        else:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            part = cache.with_suffix(".partial.mp4")
+            enhance.enhance_window(src, start, length, part)
+            part.rename(cache)       # only a finished upscale gets the real name
+            ai = cache
         idx["fg"] = len(idx) + 1
         inputs += ["-i", str(ai)]
         if hr:
