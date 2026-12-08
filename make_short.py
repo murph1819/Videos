@@ -243,9 +243,11 @@ def make_grumpy(src, start, length, out, args):
         entries = voice.karaoke(voice.words(src, skip=start, length=length), fixes=fixes)
     if getattr(args, "no_captions", False):
         entries = []
-    hd = 0.0
-    if hook is not None and hook > 3:
-        hd = min(length, hook + 0.9) - max(0, hook - 0.6)
+    hr = viral.hook_range(hook, length)
+    hd = (hr[1] - hr[0]) if hr else 0.0
+    if hr:     # the payoff clip as its own input (see viral.build_grumpy)
+        idx["hook"] = len(idx) + 1
+        inputs += ["-ss", f"{start + hr[0]:.3f}", "-t", f"{hd:.3f}", "-i", str(src)]
     if entries:
         idx["track"] = len(idx) + 1
         lst = viral.caption_track(entries, hd + length, hd, tmp)
@@ -253,10 +255,15 @@ def make_grumpy(src, start, length, out, args):
     if getattr(args, "ai_enhance", False):
         import enhance
         print("  AI-upscaling the gameplay (slow: ~1.5 hours per minute of video)...")
+        ai = enhance.enhance_window(src, start, length, tmp / "ai.mp4")
         idx["fg"] = len(idx) + 1
-        inputs += ["-i", str(enhance.enhance_window(src, start, length, tmp / "ai.mp4"))]
+        inputs += ["-i", str(ai)]
+        if hr:
+            idx["fghook"] = len(idx) + 1
+            inputs += ["-ss", f"{hr[0]:.3f}", "-t", f"{hd:.3f}", "-i", str(ai)]
     graph, total, hk = viral.build_grumpy(length, hook, audio, idx.get("title"),
-                                          idx.get("track"), idx.get("handle"), idx.get("fg"))
+                                          idx.get("track"), idx.get("handle"), idx.get("fg"),
+                                          idx.get("hook"), idx.get("fghook"))
     cmd = ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{length:.2f}",
            "-i", str(src)] + inputs + ["-filter_complex", graph, "-map", "[v]"]
     if audio:

@@ -388,24 +388,32 @@ def caption_track(entries, total, hd, tmpdir):
     return lst
 
 
+def hook_range(hook_peak, length):
+    """(start, end) of the opening payoff clip, or None."""
+    if hook_peak is None or hook_peak <= 3:
+        return None
+    return (max(0, hook_peak - 0.6), min(length, hook_peak + 0.9))
+
+
 def build_grumpy(length, hook_peak, has_audio, title_in=None, track_in=None, handle_in=None,
-                 fg_in=None):
+                 fg_in=None, hook_in=None, fg_hook_in=None):
     """Filter graph for the grumpy style. Returns (filter_complex, total, hook).
     *_in are ffmpeg input indexes (None = not used)."""
-    hook = None
-    if hook_peak is not None and hook_peak > 3:
-        hook = (max(0, hook_peak - 0.6), min(length, hook_peak + 0.9))
+    # The hook is read as its own input (hook_in = the same file, seeked to the
+    # hook). Splitting one input instead makes ffmpeg hold every frame before
+    # a late hook in memory (9+ GB for a hook near the end of a minute).
+    hook = hook_range(hook_peak, length)
+    if hook and hook_in is None:
+        hook = None
     hd = (hook[1] - hook[0]) if hook else 0.0
     total = hd + length
     g = []
     if hook:
-        g.append("[0:v]split=2[va][vb]")
-        g.append(f"[va]trim={hook[0]:.2f}:{hook[1]:.2f},setpts=PTS-STARTPTS[hv]")
-        g.append("[vb]setpts=PTS-STARTPTS[mv]")
+        g.append(f"[{hook_in}:v]setpts=PTS-STARTPTS[hv]")
+        g.append("[0:v]setpts=PTS-STARTPTS[mv]")
         if has_audio:
-            g.append("[0:a]asplit=2[aa][ab]")
-            g.append(f"[aa]atrim={hook[0]:.2f}:{hook[1]:.2f},asetpts=PTS-STARTPTS[ha]")
-            g.append("[ab]asetpts=PTS-STARTPTS[ma]")
+            g.append(f"[{hook_in}:a]asetpts=PTS-STARTPTS[ha]")
+            g.append("[0:a]asetpts=PTS-STARTPTS[ma]")
             g.append("[hv][ha][mv][ma]concat=n=2:v=1:a=1[cv][ca0]")
         else:
             g.append("[hv][mv]concat=n=2:v=1:a=0[cv]")
@@ -415,9 +423,8 @@ def build_grumpy(length, hook_peak, has_audio, title_in=None, track_in=None, han
             g.append("[0:a]asetpts=PTS-STARTPTS[ca0]")
     if fg_in is not None:      # AI-upscaled gameplay window, cut the same way
         if hook:
-            g.append(f"[{fg_in}:v]split=2[fa][fb]")
-            g.append(f"[fa]trim={hook[0]:.2f}:{hook[1]:.2f},setpts=PTS-STARTPTS[fha]")
-            g.append("[fb]setpts=PTS-STARTPTS[fmb]")
+            g.append(f"[{fg_hook_in}:v]setpts=PTS-STARTPTS[fha]")
+            g.append(f"[{fg_in}:v]setpts=PTS-STARTPTS[fmb]")
             g.append("[fha][fmb]concat=n=2:v=1:a=0[cfg]")
         else:
             g.append(f"[{fg_in}:v]setpts=PTS-STARTPTS[cfg]")
