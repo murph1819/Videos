@@ -235,7 +235,8 @@ def make_viral(src, start, length, out, args):
         viral.caption_png(text, f, size=60, style="outline")
         sub_pngs.append(f)
     graph, total, hook = viral.build(length, peaks, loudest, args.style, audio, bool(cap),
-                                     sub_times=[(a, b) for _, a, b in subs])
+                                     sub_times=[(a, b) for _, a, b in subs],
+                                     zoom=getattr(args, "punch_in", False))
     cmd = ["ffmpeg", "-y", "-v", "error",
            "-ss", f"{start:.2f}", "-t", f"{length:.2f}", "-i", str(src)]
     if cap:
@@ -249,8 +250,9 @@ def make_viral(src, start, length, out, args):
             "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
     if hook:
         print(f"  hook: opens on {start + hook[0]:.1f}s-{start + hook[1]:.1f}s")
-    print(f"  punch-in zooms at: " +
-          (", ".join(f"{start + p:.1f}s" for p in peaks) or "none (no loud hits)"))
+    if getattr(args, "punch_in", False):
+        print(f"  punch-in zooms at: " +
+              (", ".join(f"{start + p:.1f}s" for p in peaks) or "none (no loud hits)"))
     try:
         subprocess.run(cmd, check=True)
     finally:
@@ -279,6 +281,8 @@ def main():
     p.add_argument("--title-font", help="font for the title: a .ttf path or a name in fonts/ "
                         "(Anton, LuckiestGuy, Bangers)")
     p.add_argument("--title-color", help="title text color, e.g. yellow or #FFD600")
+    p.add_argument("--punch-in", action="store_true",
+                   help="zoom pulses on loud hits (off by default: looks like camera shake)")
     p.add_argument("--no-hook", action="store_true",
                    help="viral edit without jumping to the best moment first")
     p.add_argument("--voice-captions", action="store_true",

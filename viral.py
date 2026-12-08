@@ -3,7 +3,8 @@
 Based on patterns that recur in popular GTA 6 / gaming shorts:
   1. Hook first: flash the most intense moment in the first ~1.5s,
      then cut back to the build-up (a white impact flash marks the cut).
-  2. Punch-in zooms on the loudest hits (gunshots, crashes, explosions).
+  2. Optional punch-in zooms on the loudest hits (--punch-in; off by default,
+     they read as camera shake).
   3. Meme-style caption in a white box with emoji (e.g. "bro thought 😭💀")
      near the top, readable on a phone.
   4. Punchier color (more saturation/contrast) and sharpening.
@@ -166,7 +167,7 @@ def _frame_chain(style):
             f"[fg]scale={W}:-2[fgs];[bgb][fgs]overlay=(W-w)/2:(H-h)/2")
 
 
-def build(length, peaks, hook_peak, style, has_audio, has_caption, sub_times=()):
+def build(length, peaks, hook_peak, style, has_audio, has_caption, sub_times=(), zoom=False):
     """Returns (filter_complex, total_output_seconds, hook_range)."""
     # 1. hook: biggest moment first (skip if it's already near the start)
     hook = None
@@ -194,8 +195,9 @@ def build(length, peaks, hook_peak, style, has_audio, has_caption, sub_times=())
             g.append("[0:a]asetpts=PTS-STARTPTS[ca0]")
 
     # 2. punch-in zoom on each hit (times on the output timeline)
-    hits = [hd + p for p in peaks]
-    if hook:
+    # off by default: the quick zoom pulses read as camera shake
+    hits = [hd + p for p in peaks] if zoom else []
+    if hook and zoom:
         hits.insert(0, hook_peak - hook[0])
     T = f"(in/{FPS})"
     env = "+".join(f"if(gte({T},{h:.2f})*lt({T},{h + 0.6:.2f}),1-({T}-{h:.2f})/0.6,0)"

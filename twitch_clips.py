@@ -263,6 +263,8 @@ def main():
                    help="box = black text on white box; outline = heavy white text, black outline")
     p.add_argument("--title-font", help="title font: a .ttf path or Anton / LuckiestGuy / Bangers")
     p.add_argument("--title-color", help="title text color, e.g. yellow or #FFD600")
+    p.add_argument("--punch-in", action="store_true",
+                   help="zoom pulses on loud hits (off by default: looks like camera shake)")
     p.add_argument("--no-hook", action="store_true",
                    help="don't open on the payoff moment; start from the beginning")
     p.add_argument("--voice-captions", action="store_true",
@@ -313,7 +315,8 @@ def main():
                                             style=a.style, viral=a.viral, hook=hook,
                                             no_hook=a.no_hook, caption_style=a.caption_style,
                                             subs=subs, title_font=a.title_font,
-                                            title_color=a.title_color))
+                                            title_color=a.title_color,
+                                            punch_in=a.punch_in))
         return
 
     if a.streams or "/videos/" in a.channel:

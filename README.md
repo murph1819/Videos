@@ -24,7 +24,7 @@ python3 make_short.py Clips/myclip.mp4 --viral --title "bro thought he got away 
 
 Copies the editing patterns common in popular GTA 6 / gaming shorts:
 - **Hook first** – opens on the biggest moment, then a white flash cuts back to the build-up
-- **Punch-in zooms + shake** on every loud hit (gunshots, crashes, explosions)
+- **No camera shake or zoom pulses** by default. Add `--punch-in` if you ever want zooms on loud hits (gunshots, crashes, explosions)
 - **Meme caption** in a white box with real emoji
 - **Punchier color** and sharpening
 - **Progress bar** along the bottom
