@@ -280,20 +280,42 @@ def gradient_title_png(text, out_path, size=68, max_w=520):
     import numpy as np
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.truetype(str(ANTON), size)
-    text = "".join(ch for ch in text if not _is_emoji(ch) and ch not in "\ufe0f\u200d").strip()
-    lines = _wrap(text.upper().split(), font, max_w, font.getlength(" "))
+    text = text.replace("\ufe0f", "").replace("\u200d", "")
+    # emoji stay in the title as images (Apple ones from assets/emoji/ when there)
+    emoji = {}
+    words = []
+    for w_ in text.split():
+        core = "".join(c for c in w_ if not _is_emoji(c))
+        em = "".join(c for c in w_ if _is_emoji(c))
+        if core:
+            words.append(core.upper())
+        if em:
+            emoji[em] = _emoji_img(em, int(size * 0.95))
+            words.append(em)
+    space = font.getlength(" ")
+
+    def wlen(t):
+        ws = t.split(" ")
+        return sum(emoji[x].width if x in emoji else font.getlength(x) for x in ws) + space * (len(ws) - 1)
+    lines = _wrap(words, _Measured(font, wlen), max_w, space)
     lh = int(size * 1.12)
     pad = 24
-    w = int(max(font.getlength(" ".join(l)) for l in lines)) + pad * 2
+    w = int(max(wlen(" ".join(l)) for l in lines)) + pad * 2
     h = lh * len(lines) + pad * 2
     mask = Image.new("L", (w, h), 0)
     edge = Image.new("L", (w, h), 0)
     dm, de = ImageDraw.Draw(mask), ImageDraw.Draw(edge)
+    pasted = []
     for i, l in enumerate(lines):
-        s = " ".join(l)
-        x, y = (w - font.getlength(s)) / 2, pad + i * lh - size * 0.12
-        de.text((x, y), s, font=font, fill=255, stroke_width=5, stroke_fill=255)
-        dm.text((x, y), s, font=font, fill=255)
+        x, y = (w - wlen(" ".join(l))) / 2, pad + i * lh - size * 0.12
+        for word in l:
+            if word in emoji:
+                pasted.append((emoji[word], int(x), int(pad + i * lh + (lh - emoji[word].height) / 2 - size * 0.04)))
+                x += emoji[word].width + space
+                continue
+            de.text((x, y), word, font=font, fill=255, stroke_width=5, stroke_fill=255)
+            dm.text((x, y), word, font=font, fill=255)
+            x += font.getlength(word) + space
     ys, xs = np.mgrid[0:h, 0:w]
     t = np.clip(0.5 * xs / w + 0.5 * ys / h, 0, 1)
     rgb = np.zeros((h, w, 3))
@@ -307,6 +329,8 @@ def gradient_title_png(text, out_path, size=68, max_w=520):
     img.putalpha(edge)                       # dark outline
     img = Image.composite(Image.new("RGBA", (w, h), (27, 18, 48, 255)), img, edge)
     img.alpha_composite(fill)
+    for e, ex, ey in pasted:
+        img.alpha_composite(e, (ex, max(0, ey)))
     _shadow(img).save(out_path)
     return out_path
 
