@@ -311,6 +311,36 @@ def gradient_title_png(text, out_path, size=68, max_w=520):
     return out_path
 
 
+EMOJI_FONT = Path("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf")
+
+
+def _is_emoji(word):
+    return any(ord(c) >= 0x1F000 or 0x2600 <= ord(c) < 0x2800 for c in word)
+
+
+def _emoji_img(word, height):
+    """Emoji image: an Apple one from assets/emoji/<codepoint>.png if it's there,
+    otherwise drawn with the colour emoji font (it only draws at size 109)."""
+    from PIL import Image, ImageDraw, ImageFont
+    png = Path(__file__).parent / "assets" / "emoji" / ("-".join(f"{ord(c):x}" for c in word) + ".png")
+    if png.exists():
+        im = Image.open(png).convert("RGBA")
+        im = im.crop(im.getbbox())
+        return im.resize((max(1, round(im.width * height / im.height)), height), Image.LANCZOS)
+    f = ImageFont.truetype(str(EMOJI_FONT), 109)
+    w = int(f.getlength(word)) + 8
+    im = Image.new("RGBA", (w, 136), (0, 0, 0, 0))
+    ImageDraw.Draw(im).text((4, 0), word, font=f, embedded_color=True)
+    im = im.crop(im.getbbox())
+    return im.resize((max(1, round(im.width * height / im.height)), height), Image.LANCZOS)
+
+
+class _Measured:
+    """Font stand-in for _wrap() that measures emoji by their image width."""
+    def __init__(self, font, length):
+        self.font, self.getlength = font, length
+
+
 def karaoke_png(words, hi, out_path, size=66, box=(1080, 260)):
     """One caption frame: the chunk in white, the word being said in yellow."""
     from PIL import Image, ImageDraw, ImageFont
@@ -321,15 +351,27 @@ def karaoke_png(words, hi, out_path, size=66, box=(1080, 260)):
         pass
     words = [w.upper() for w in words]
     space = font.getlength(" ")
-    lines = _wrap(words, font, 940, space)
+    emoji = {w: _emoji_img(w, int(size * 1.15)) for w in words if _is_emoji(w)}
+    measure = font.getlength
+    def font_len(text):     # works on one word or a joined line
+        ws = text.split(" ")
+        return (sum(emoji[w].width if w in emoji else measure(w) for w in ws)
+                + space * (len(ws) - 1))
+    lines = _wrap(words, _Measured(font, font_len), 940, space)
     img = Image.new("RGBA", box, (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     lh = int(size * 1.18)
     y0 = (box[1] - lh * len(lines)) / 2
     k = 0
     for li, l in enumerate(lines):
-        x = (box[0] - font.getlength(" ".join(l))) / 2
+        x = (box[0] - sum(font_len(w) for w in l) - space * (len(l) - 1)) / 2
         for w in l:
+            if w in emoji:      # colour emoji pasted as an image
+                e = emoji[w]
+                img.alpha_composite(e, (int(x), int(y0 + li * lh + (lh - e.height) / 2 - size * 0.08)))
+                x += e.width + space
+                k += 1
+                continue
             color = (255, 210, 30, 255) if k == hi else (255, 255, 255, 255)
             d.text((x, y0 + li * lh), w, font=font, fill=color,
                    stroke_width=4, stroke_fill=(0, 0, 0, 255))
