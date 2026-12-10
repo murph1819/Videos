@@ -131,7 +131,7 @@ def karaoke(ws, max_words=3, min_prob=0.5, censor=True, fixes=None, gap=0.6):
         if censor:
             text = censor_text(text)
         words = [re.sub(r"^[^\w*']+|[^\w*'?!]+$", "", x) for x in text.split()]
-        words = [x for x in words if x]
+        words = [re.sub(r"([?!])[?!]{2,}", lambda m: m.group(0)[:2], x) for x in words if x]
         if not words:
             continue
         if len(words) == len(g):
