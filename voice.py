@@ -18,13 +18,13 @@ CENSOR = {"fuck": "f*ck", "fucking": "f*cking", "shit": "sh*t", "bitch": "b*tch"
           "nigga": "n*gga", "damn": "damn", "ass": "a**"}
 
 
-_SOFTEN = re.compile(r"(fuck|shit|bitch)", re.I)
+_SOFTEN = re.compile(r"(fuck|shit|bitch|retard)", re.I)
 
 
 def censor_text(text):
     """Soften swear words, also inside longer words (bullshit -> bullsh*t)."""
     text = re.sub(r"[A-Za-z]+", lambda m: CENSOR.get(m.group(0).lower(), m.group(0)), text)
-    soft = {"fuck": (1, 2), "shit": (2, 3), "bitch": (1, 2)}   # which letter to star
+    soft = {"fuck": (1, 2), "shit": (2, 3), "bitch": (1, 2), "retard": (1, 2)}   # which letter to star
     def star(m):
         w = m.group(0)
         a, b = soft[w.lower()]
