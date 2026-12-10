@@ -147,9 +147,9 @@ def download_section(url, a, b):
     out = TWITCH_DIR / f"streamv{vid}_{int(a) // 3600:d}h{int(a) % 3600 // 60:02d}m{int(a) % 60:02d}s.mp4"
     if out.exists():
         # reuse only if it covers this exact range (same start, same length
-        # plus a few seconds of keyframe pre-roll); otherwise download again
+        # plus up to ~4s of keyframe pre-roll; a longer file ends later and would be cut wrong); otherwise download again
         import make_short as ms
-        if (b - a) <= ms.duration_of(out) <= (b - a) + 15:
+        if (b - a) <= ms.duration_of(out) <= (b - a) + 4:
             print(f"  already have {out.name}")
             return out
         out.unlink()
