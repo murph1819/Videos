@@ -295,7 +295,7 @@ def train():
             line = f"    {vid}:"
             for name, (pos, neg) in heads.items():
                 m = np.isin(yt, pos + neg)
-                if not m.any() or not np.isin(yt, pos).any():
+                if not m.any() or not np.isin(yt, pos).any() or not np.isin(ytr, pos).any():
                     continue
                 sc, clf = fit(Xtr, ytr, pos, neg)
                 p = clf.predict_proba(sc.transform(Xt[m]))[:, 1]
@@ -343,7 +343,7 @@ def score(d):
                 menu=bad, kind=kind, turn=turn)
 
 
-def pick(d, s, top, min_len, max_len, t_from=0, t_to=1e9, crash_limit=0.5):
+def pick(d, s, top, min_len, max_len, t_from=0, t_to=1e9, crash_limit=0.65):
     t = d["t"]
     good, crash = s["good"], s["crash"]
     ok = (t >= t_from) & (t <= t_to)
@@ -431,8 +431,8 @@ def main():
     ap.add_argument("--from", dest="t_from", default="0")
     ap.add_argument("--to", dest="t_to", default=None)
     ap.add_argument("--kind", choices=["drift", "jump", "turn", "rally"], help="only this kind")
-    ap.add_argument("--strict", type=float, default=0.5,
-                    help="crash risk allowed near a pick (lower = stricter, default 0.5)")
+    ap.add_argument("--strict", type=float, default=0.65,
+                    help="crash risk allowed near a pick (lower = stricter, default 0.65)")
     ap.add_argument("--sheet", action="store_true", help="save a contact sheet of the picks")
     ap.add_argument("--compile", type=float, metavar="SECONDS",
                     help="render a compilation about this long with twitch_clips.py")

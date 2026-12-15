@@ -113,6 +113,29 @@ Swear words are softened (f*ck) automatically. Needs `pip install faster-whisper
 python3 twitch_clips.py https://www.twitch.tv/videos/2949263511 --at 2:37-2:42,2:49-3:02,3:02-3:39x2,4:31-4:47 --no-hook --viral --caption-style outline --title "crouch money glitch in GTA 6" --title-font LuckiestGuy --title-color "#FFD600"
 ```
 
+## Finding the best driving: drifts, jumps, rally runs
+
+```bash
+python3 driving_finder.py https://www.twitch.tv/videos/2959045255 --top 12 --sheet
+python3 driving_finder.py https://www.twitch.tv/videos/2959045255 --compile 60 --title "BEST DRIFTS, TURNS AND JUMPS"
+```
+
+Scores every quarter second of a broadcast for drifts, jumps, hairpins and clean rally driving, and skips crashes, menus, maps, on-foot scenes and nudity.
+It uses a vision model (CLIP) on each frame, optical flow for how hard the camera swings through a turn, and audio for impact thumps.
+Two small classifiers on top, "highlight?" and "crash?", are trained on hand-checked moments in `driving_labels.json`.
+The trained weights are in `driving_head.json`.
+
+- `--sheet` saves a contact sheet of the picks in `Clips/analysis/` for a quick look.
+- `--compile 60` renders the picks as a 1-minute short with `twitch_clips.py`.
+- `--kind drift` shows one kind only.
+- `--from 15:00 --to 40:00` limits the search to part of the stream.
+- `--strict 0.5` is stricter about crashes (the default is 0.65). Big dusty drifts can look like crashes, so a lower setting also drops some good drifts.
+
+The first run analyses the stream at low resolution, about 1 minute per 5 minutes of video, and caches the result.
+To teach it, add checked times to `driving_labels.json` (`highlight`, `clean`, `crash`, `skip`) and run `python3 driving_finder.py --train`.
+It prints how well it catches crashes on streams it wasn't trained on.
+It's trained on about 3 minutes of crashes so far, so check the contact sheet before posting.
+
 ## Twitch chat: who said what
 
 ```bash

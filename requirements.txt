@@ -3,3 +3,7 @@ faster-whisper
 onnxruntime
 numpy
 pillow
+opencv-python-headless
+transformers
+scikit-learn
+torch
