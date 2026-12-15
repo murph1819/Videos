@@ -1,6 +1,9 @@
 {
- "_about": "Hand-checked moments that teach driving_finder.py. highlight = drifts, jumps, hairpins worth putting in a video; clean = ordinary crash-free driving; crash = any hit, rollover, off-road stop or collision (include the second before impact); skip = menus, maps, phone, on foot, nudity. Times are H:MM:SS in the broadcast. Add more and run: python3 driving_finder.py --train",
+ "_about": "Hand-checked moments that teach driving_finder.py. highlight = drifts, jumps, hairpins worth putting in a video; clean = ordinary crash-free driving; crash = any hit, rollover, off-road stop or collision (include the second before impact); skip = menus, maps, phone, on foot, nudity; never = clips you never want used again. Times are H:MM:SS in the broadcast. Add more and run: python3 driving_finder.py --train",
  "2959045255": {
+  "never": [
+   ["0:33:18", "0:33:27"]
+  ],
   "highlight": [
    ["0:33:18", "0:33:27"],
    ["0:31:10", "0:31:16"],

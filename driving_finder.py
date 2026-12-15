@@ -343,7 +343,7 @@ def score(d):
                 menu=bad, kind=kind, turn=turn)
 
 
-def pick(d, s, top, min_len, max_len, t_from=0, t_to=1e9, crash_limit=0.65):
+def pick(d, s, top, min_len, max_len, t_from=0, t_to=1e9, crash_limit=0.65, never=()):
     t = d["t"]
     good, crash = s["good"], s["crash"]
     ok = (t >= t_from) & (t <= t_to)
@@ -368,7 +368,8 @@ def pick(d, s, top, min_len, max_len, t_from=0, t_to=1e9, crash_limit=0.65):
         lo, hi = t[a], t[b]
         near = (t >= lo - 1) & (t <= hi + 2.5)   # a crash just after the cut still counts
         if crash[near].max() > crash_limit or s["nude"][(t >= lo - 3) & (t <= hi + 3)].max() > 0.2 \
-                or s["menu"][near].mean() > 0.25 or used[near].any():
+                or s["menu"][near].mean() > 0.25 or used[near].any() \
+                or any(lo < b2 and hi > a2 for a2, b2 in never):   # clips you said never to use
             used[a:b + 1] = True
             continue
         used[near] = True
@@ -449,7 +450,10 @@ def main():
     t_to = parse_t(a.t_to) if a.t_to else 1e9
     d = analyse(a.url, vid)
     s = score(d)
-    picks = pick(d, s, a.top * 3 if a.kind else a.top, a.min_len, a.max_len, t_from, t_to, a.strict)
+    never = [(parse_t(x), parse_t(y)) for x, y in
+             json.loads(LABELS.read_text()).get(vid, {}).get("never", [])]
+    picks = pick(d, s, a.top * 3 if a.kind else a.top, a.min_len, a.max_len, t_from, t_to, a.strict,
+                 never)
     if a.kind:
         picks = [p for p in picks if p["kind"] == a.kind][:a.top]
     if a.json:
