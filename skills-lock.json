@@ -1,0 +1,124 @@
+{
+  "skills": {
+    "analytical-thinking": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "a583e8fc15b438b5d4ad3c719784f59ca7a5aa1be3c8d75f3ffea9f81ccd91b8",
+      "skillPath": "skills/analytical-thinking/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "creative-thinking": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "44a25644839dbaa4db6608eaca6cc00baf8a8d9815aaef7ee67a91ea4d78558d",
+      "skillPath": "skills/creative-thinking/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "critical-thinking": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "b2f8e3abf9072360f21fdd09bcff744b40c2d5552ff24799353830353035646a",
+      "skillPath": "skills/critical-thinking/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "design-thinking": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "52f73ebe0c547bceff3f5b78bc64cb0fc4dc0a94ea840821b12e85d1f8b0f394",
+      "skillPath": "skills/design-thinking/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "ethical-thinking": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "4b5f17f77edc8ab8b0e939bb17cc928a735830304a1bf88ceaf2a0761b60c086",
+      "skillPath": "skills/ethical-thinking/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "fermi-estimation": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "daf5efab92438dbb9697ffe7c504227317f02a98ae826a5780dd96121ff25f3b",
+      "skillPath": "skills/fermi-estimation/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "first-principles-thinking": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "a799b779b56e870cf74566adc33876fd1ca3ac9023ce95c6981b9fbbeb35bae9",
+      "skillPath": "skills/first-principles-thinking/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "five-whys": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "950749576c80f5403b65d0257257e4b3d2ee05db5fad7f65d927f3b531754ca9",
+      "skillPath": "skills/five-whys/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "lateral-thinking": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "a814aa35867149c66d058c634f53eeb6d54b51e0745a6fafb5defd2b344e8e2d",
+      "skillPath": "skills/lateral-thinking/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "pre-mortem": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "b93ab0fdd54b5e1b04cbe2f501849324ce4ca45b13830d6b2884d269b2c90dd6",
+      "skillPath": "skills/pre-mortem/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "prioritization": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "173b30f35eff7dfd3782aaab52ff8de1b7392beea9842d6e5ba29d848fbaa65e",
+      "skillPath": "skills/prioritization/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "six-thinking-hats": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "578d770f30653f113894169c1b74e2d12edff9dc60e1cbf1bf05f4b1a42a1559",
+      "skillPath": "skills/six-thinking-hats/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "strategic-thinking": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "81f27222ddfa151e7011d88b72b7da4fd8179d25f7035c842cfa683e0f720e97",
+      "skillPath": "skills/strategic-thinking/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "swot-analysis": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "d460cb42f1627941ff8ca9ad002b946eea6d6d0e931224857e1dd26e713b206e",
+      "skillPath": "skills/swot-analysis/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "systems-thinking": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "820f2fc914ec026175fb5b9137ac8a408ff672726446e44723cfbc5acf75452f",
+      "skillPath": "skills/systems-thinking/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "thinking-method-selector": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "991cdc6c9fbfc229b7a021e670cd2098ffa355e424b9a422912ffb7933c0ad96",
+      "skillPath": "skills/thinking-method-selector/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    },
+    "tradeoff-analysis": {
+      "commit": "9ba083134779a81b6d41d4af7e874a04a4cdf745",
+      "computedHash": "bc61ea437bc688d508470dbccc4dbfe962c7ce9f90c576db25206d324fb5a2e9",
+      "skillPath": "skills/tradeoff-analysis/SKILL.md",
+      "source": "ysskrishna/ai-agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
