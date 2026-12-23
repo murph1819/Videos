@@ -266,6 +266,8 @@ def main():
                    help="seconds per highlight from broadcasts (default 30)")
     p.add_argument("--at", metavar="START-END",
                    help="cut an exact part of a broadcast, e.g. 33:17-33:56")
+    p.add_argument("--facecam", metavar="W:H:X:Y",
+                   help="put this part of the frame (your cam) full width on top, e.g. 384:224:1456:48")
     p.add_argument("--caption-style", choices=["box", "outline"], default="box",
                    help="box = black text on white box; outline = heavy white text, black outline")
     p.add_argument("--title-font", help="title font: a .ttf path or Anton / LuckiestGuy / Bangers")
@@ -336,7 +338,7 @@ def main():
                                             title_color=a.title_color,
                                             punch_in=a.punch_in, karaoke=karaoke,
                                             handle=a.handle, no_captions=a.no_captions,
-                                            ai_enhance=a.ai_enhance))
+                                            ai_enhance=a.ai_enhance, facecam=a.facecam))
         return
 
     if a.streams or "/videos/" in a.channel:

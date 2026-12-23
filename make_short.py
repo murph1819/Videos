@@ -272,7 +272,8 @@ def make_grumpy(src, start, length, out, args):
             inputs += ["-ss", f"{hr[0]:.3f}", "-t", f"{hd:.3f}", "-i", str(ai)]
     graph, total, hk = viral.build_grumpy(length, hook, audio, idx.get("title"),
                                           idx.get("track"), idx.get("handle"), idx.get("fg"),
-                                          idx.get("hook"), idx.get("fghook"))
+                                          idx.get("hook"), idx.get("fghook"),
+                                          facecam=getattr(args, "facecam", None))
     cmd = ["ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}", "-t", f"{length:.2f}",
            "-i", str(src)] + inputs + ["-filter_complex", graph, "-map", "[v]"]
     if audio:
@@ -366,6 +367,8 @@ def main():
                    help="grumpy style: no voice captions")
     p.add_argument("--ai-enhance", action="store_true",
                    help="AI-upscale the gameplay (sharper, but ~1.5 h per minute of video)")
+    p.add_argument("--facecam", metavar="W:H:X:Y",
+                   help="grumpy style: put this part of the frame (your cam) full width on top")
     p.add_argument("--caption-style", choices=["box", "outline"], default="box",
                    help="box = black text on white box; outline = heavy white text, black outline")
     p.add_argument("--title-font", help="font for the title: a .ttf path or a name in fonts/ "

@@ -462,7 +462,7 @@ def hook_range(hook_peak, length):
 
 
 def build_grumpy(length, hook_peak, has_audio, title_in=None, track_in=None, handle_in=None,
-                 fg_in=None, hook_in=None, fg_hook_in=None):
+                 fg_in=None, hook_in=None, fg_hook_in=None, facecam=None):
     """Filter graph for the grumpy style. Returns (filter_complex, total, hook).
     *_in are ffmpeg input indexes (None = not used)."""
     # The hook is read as its own input (hook_in = the same file, seeked to the
@@ -501,17 +501,32 @@ def build_grumpy(length, hook_peak, has_audio, title_in=None, track_in=None, han
         g.append(f"[cfg]fps={FPS},{look},scale={W}:{G_H},setsar=1[fgs]")
     else:
         g.append(f"[cv]fps={FPS},{look},unsharp=5:5:0.5,split=2[bg][fg]")
-        g.append(f"[fg]crop='min(iw,ih*4/5)':ih,scale={W}:{G_H}[fgs]")
-    g.append(f"[bg]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-             f"boxblur=24:2,eq=brightness=-0.12[bgb]")
-    g.append(f"[bgb][fgs]overlay=0:{G_TOP},setsar=1[base]")
+        if not facecam:
+            g.append(f"[fg]crop='min(iw,ih*4/5)':ih,scale={W}:{G_H}[fgs]")
+    if facecam:   # streamer cam full width on top, gameplay fills the rest
+        cw, ch, cx, cy = (int(x) for x in facecam.split(":"))
+        cam_h = round(W * ch / cw / 2) * 2
+        g.append("[bg]null[camsrc]")
+        g.append(f"[camsrc]crop={cw}:{ch}:{cx}:{cy},scale={W}:{cam_h}:flags=lanczos,"
+                 f"unsharp=5:5:0.8,setsar=1[cam]")
+        if fg_in is not None:
+            g.append(f"[fgs]scale={W}:{H - cam_h},setsar=1[gw]")
+        else:
+            g.append(f"[fg]crop='trunc(ih*{W}/{H - cam_h}/2)*2':ih,scale={W}:{H - cam_h},setsar=1[gw]")
+        g.append("[cam][gw]vstack=inputs=2,setsar=1[base]")
+    else:
+        g.append(f"[bg]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+                 f"boxblur=24:2,eq=brightness=-0.12[bgb]")
+        g.append(f"[bgb][fgs]overlay=0:{G_TOP},setsar=1[base]")
     if hook:   # quick white flash where the hook cuts back to the start
         g.append(f"[base]drawbox=x=0:y=0:w=iw:h=ih:color=white@0.7:t=fill:"
                  f"enable='between(t,{hd:.2f},{hd + 0.07:.2f})'[base2]")
     last = "base2" if hook else "base"
     steps = []
-    if title_in is not None:
-        steps.append((title_in, f"(W-w)/2:{TITLE_Y}-h/2"))
+    if title_in is not None:     # with a cam on top the title sits on the seam below it
+        ty = (round(W * int(facecam.split(":")[1]) / int(facecam.split(":")[0]) / 2) * 2
+              if facecam else TITLE_Y)
+        steps.append((title_in, f"(W-w)/2:{ty}-h/2"))
     if handle_in is not None:
         steps.append((handle_in, f"(W-w)/2:{HANDLE_Y}-h/2"))
     if track_in is not None:
