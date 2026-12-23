@@ -145,3 +145,4 @@ python3 twitch_chat.py grumpychees_
 Prints every chat message from your last 5 broadcasts: time in the stream, date/time (UTC), username and message.
 Use `--streams 10` for more broadcasts, a `https://www.twitch.tv/videos/<id>` link for one broadcast, and `--save` to also write `Chat/<id>.txt` (kept off GitHub).
 Accounts Twitch has since banned or deleted, usually spam bots, show as "(deleted/banned account)".
+- `drift_judge.py` — finds and ranks the best drifts like a drift judge (angle, how long it is held, speed, smoothness, transitions) and drops crashes and spins. Teach it with `drift_labels.json`, then `python3 drift_judge.py --train`.
