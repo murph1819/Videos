@@ -23,10 +23,13 @@ Usage:
   python3 drift_judge.py https://www.twitch.tv/videos/123456
   python3 drift_judge.py https://www.twitch.tv/videos/123456 --top 12 --sheet
   python3 drift_judge.py https://www.twitch.tv/videos/123456 --from 40:00 --to 65:00
+  python3 drift_judge.py https://www.twitch.tv/videos/123456 --review 8   # reel to rate
   python3 drift_judge.py --train      # re-learn after adding labels
 
-Teach it: add times to drift_labels.json ("angle": {"0:42:23": "2", ...}, or
-"good"/"bad" spans for whole drifts you liked or didn't) and run --train.
+Teach it your taste: put whole drifts you liked under "good" and ones you
+didn't under "bad" in drift_labels.json ([start, end]), then run --train.
+Once it has some, it ranks by YOUR taste (drift_taste.json); --rules goes back
+to the judges' rules. --review makes a numbered reel of new drifts to rate.
 """
 import argparse
 import json
@@ -45,6 +48,7 @@ from driving_finder import _proxy_args, fmt, parse_t, stream_url  # noqa: E402
 CACHE = ROOT / "Clips" / "analysis"
 LABELS = ROOT / "drift_labels.json"
 MODEL = ROOT / "drift_model.json"
+TASTE = ROOT / "drift_taste.json"   # learned from your good/bad drifts
 FPS = 4                    # motion at 4 frames/s, car model on every 2nd frame
 FW, FH = 640, 360          # analysis frame size
 CROP = (140, 120, 360, 240)  # x, y, w, h of the car in a 640x360 chase-cam frame
@@ -168,6 +172,124 @@ def train():
         ang_coef=ang.coef_.tolist(), ang_bias=ang.intercept_.tolist(),
         bad_coef=bad.coef_[0].tolist(), bad_bias=float(bad.intercept_[0]))))
     print(f"  learned from {len(Y)} frames -> {MODEL.name}")
+    train_taste(labels)
+
+
+# ---------------------------------------------------------------- your taste
+# Judges' rules are a start, but what counts as a GOOD drift for your videos is
+# learned from the drifts you said you liked ("good") or didn't ("bad").
+WIN = 10.0   # seconds per scored stretch
+FEATS = ["angle mean", "angle p90", "time >slight", "time sideways", "time over-rotated",
+         "wobble", "linked corners", "speed", "slowest speed", "time stalled",
+         "crash risk", "no car", "camera swing", "direction flips"]
+
+
+def windows(d):
+    """Features of every WIN-second stretch (one per second): how a drift looks over time."""
+    t = d["t"]
+    ang, nocar, bad = car_state(d["emb"])
+    a, s, b, yaw = smooth(ang, 3), smooth(d["spd"], 5), smooth(bad, 3), smooth(d["yaw"], 5)
+    ref = np.percentile(s[nocar < 0.5], 75) + 1e-3
+    starts = np.arange(t[0], t[-1] - WIN, 1.0)
+    idx = np.searchsorted(t, starts)
+    n = int(WIN * FPS)
+    F = []
+    for i in idx:
+        aa, ss, yy = a[i:i + n], s[i:i + n] / ref, yaw[i:i + n]
+        on = aa > 0.8
+        ys = np.sign(yy[np.abs(yy) > 0.6])
+        F.append([aa.mean(), np.percentile(aa, 90), on.mean(), (aa > 1.3).mean(), (aa > 1.8).mean(),
+                  np.abs(np.diff(aa)).mean() * FPS, int((on[1:] & ~on[:-1]).sum()),
+                  np.median(ss), np.percentile(ss, 10), (ss < 0.3).mean(),
+                  np.sort(b[i:i + n])[-3:].mean(), nocar[i:i + n].mean(), np.abs(yy).mean(),
+                  int((np.diff(ys) != 0).sum()) if len(ys) > 1 else 0])
+    return starts, np.array(F)
+
+
+def candidates(F):
+    """Stretches where the car is really sliding, on screen, and doesn't crash."""
+    return (F[:, 1] > 1.0) & (F[:, 11] < 0.15) & (F[:, 10] < 0.6)
+
+
+def _near(starts, spans, slack=3):
+    mid = starts + WIN / 2
+    return np.array([any(a - slack <= m <= b + slack for a, b in spans) for m in mid], bool)
+
+
+def train_taste(labels):
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.preprocessing import StandardScaler
+    Xp, Xn, Xb = [], [], []
+    for vid, info in labels.items():
+        if vid.startswith("_") or not info.get("good"):
+            continue
+        cached = CACHE / f"{vid}_drift.npz"
+        if not cached.exists():
+            print(f"  {vid}: analyse the stream first to learn your taste from it")
+            continue
+        starts, F = windows(dict(np.load(cached)))
+        good = [(parse_t(a), parse_t(b)) for a, b in info["good"]]
+        bad = [(parse_t(a), parse_t(b)) for a, b in info.get("bad", [])]
+        c = candidates(F)
+        pos, neg = _near(starts, good) & c, _near(starts, bad) & ~_near(starts, good)
+        Xp.append(F[pos]); Xn.append(F[c & ~pos & ~neg]); Xb.append(F[neg & c])
+        print(f"  {vid}: {len(good)} good drifts, {len(bad)} bad")
+    if not Xp:
+        return
+    P, N, B = (np.concatenate(x) for x in (Xp, Xn, Xb))
+    X = np.concatenate([P, N, B])
+    y = np.r_[np.ones(len(P)), np.zeros(len(N) + len(B))]
+    # ordinary drifting counts a little against, drifts you called bad count more
+    w = np.r_[np.full(len(P), (len(N) + 3 * len(B)) / max(len(P), 1)), np.ones(len(N)), np.full(len(B), 3.0)]
+    sc = StandardScaler().fit(X)
+    clf = LogisticRegression(C=0.1, max_iter=4000).fit(sc.transform(X), y, sample_weight=w)
+    TASTE.write_text(json.dumps(dict(mean=sc.mean_.tolist(), scale=sc.scale_.tolist(),
+                                     coef=clf.coef_[0].tolist(), bias=float(clf.intercept_[0]))))
+    top = sorted(zip(clf.coef_[0], FEATS), key=lambda x: -abs(x[0]))[:5]
+    print("  your taste: " + ", ".join(f"{'more' if c > 0 else 'less'} {n}" for c, n in top))
+    print(f"  -> {TASTE.name}")
+
+
+def taste_rank(d, t_from=0, t_to=1e9, never=()):
+    starts, F = windows(d)
+    T = json.loads(TASTE.read_text())
+    z = (F - np.array(T["mean"])) / np.array(T["scale"])
+    p = 1 / (1 + np.exp(-(z @ np.array(T["coef"]) + T["bias"])))
+    ok = candidates(F) & (starts >= t_from) & (starts + WIN <= t_to)
+    ok &= ~np.array([any(s < b and s + WIN > a for a, b in never) for s in starts], bool)
+    picks = []
+    for i in np.argsort(-p):
+        if not ok[i]:
+            continue
+        if all(abs(starts[i] - q["start"]) >= WIN for q in picks):
+            f = dict(zip(FEATS, F[i]))
+            picks.append(dict(start=float(starts[i]), end=float(starts[i] + WIN),
+                              score=round(float(p[i]) * 10, 1),
+                              sideways=round(f["time sideways"] * WIN, 1),
+                              wobble=round(f["wobble"], 2), corners=int(f["linked corners"]),
+                              crash=round(f["crash risk"], 2), rejected=[]))
+    return picks
+
+
+def review(url, picks, path):
+    """A numbered reel of drifts for you to rate ("3 and 5 are good, 2 is bad")."""
+    import tempfile
+    src, _ = stream_url(url, "1080")
+    tmp = Path(tempfile.mkdtemp())
+    parts = []
+    for k, p in enumerate(picks, 1):
+        out = tmp / f"{k}.mp4"
+        txt = f"{k}   {fmt(p['start'])[2:].replace(':', '.')}"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *_proxy_args(), "-ss", str(p["start"]), "-i", src,
+                        "-t", str(p["end"] - p["start"]), "-vf",
+                        f"scale=1280:720,drawtext=text='{txt}':x=30:y=30:fontsize=72:fontcolor=yellow:"
+                        "borderw=5,format=yuv420p", "-r", "30", "-c:v", "libx264", "-crf", "23",
+                        "-preset", "veryfast", "-c:a", "aac", "-ar", "48000", str(out)], check=True)
+        parts.append(out)
+    (tmp / "list.txt").write_text("".join(f"file '{p}'\n" for p in parts))
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(tmp / "list.txt"),
+                    "-c", "copy", str(path)], check=True)
+    return path
 
 
 def car_state(emb):
@@ -285,6 +407,9 @@ def main():
     ap.add_argument("--all", action="store_true", help="also list rejected drifts and why")
     ap.add_argument("--sheet", action="store_true", help="contact sheet of the picks")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--review", type=int, metavar="N",
+                    help="make a numbered reel of N drifts you haven't rated yet, to rate")
+    ap.add_argument("--rules", action="store_true", help="ignore your taste, use judges' rules only")
     a = ap.parse_args()
     if a.train:
         return train()
@@ -293,25 +418,45 @@ def main():
     vid = a.url.rstrip("/").split("/")[-1]
     d = analyse(a.url, vid)
     info = json.loads(LABELS.read_text()).get(vid, {}) if LABELS.exists() else {}
-    never = [(parse_t(x), parse_t(y)) for x, y in info.get("never", []) + info.get("bad", [])]
-    allp = judge(d, parse_t(a.t_from), parse_t(a.t_to) if a.t_to else 1e9, never)
+    span = lambda key: [(parse_t(x), parse_t(y)) for x, y in info.get(key, [])]
+    t_from, t_to = parse_t(a.t_from), parse_t(a.t_to) if a.t_to else 1e9
+    taste = TASTE.exists() and not a.rules
+    if a.review:
+        if not taste:
+            ap.error("--review needs some good drifts in drift_labels.json first")
+        picks = taste_rank(d, t_from, t_to, span("never") + span("good") + span("bad"))[:a.review]
+        path = review(a.url, picks, CACHE / f"{vid}_review.mp4")
+        print("\n  rate these: tell me which numbers are good or bad")
+        for k, p in enumerate(picks, 1):
+            print(f"  {k:<2} {fmt(p['start'])}-{fmt(p['end'])}")
+        print(f"  review reel: {path}")
+        return
+    if taste:
+        allp = taste_rank(d, t_from, t_to, span("never") + span("bad"))
+    else:
+        allp = judge(d, t_from, t_to, span("never") + span("bad"))
     picks = [p for p in allp if not p["rejected"]][:a.top]
     if a.json:
         print(json.dumps(allp if a.all else picks, indent=1))
         return
-    print(f"\n  #  {'when':16} score  angle held  speed fluid trans")
-    for k, p in enumerate(picks, 1):
-        print(f"  {k:<2} {fmt(p['start'])}-{fmt(p['end'])[2:]}  {p['score']:>4}   {p['angle']:.2f} "
-              f"{p['held']:>4}s  {p['speed']:.2f}  {p['fluid']:.2f}  {p['transitions']}")
-    if a.all:
-        print("\n  rejected:")
-        for p in allp:
-            if p["rejected"]:
-                print(f"     {fmt(p['start'])}-{fmt(p['end'])[2:]}  {p['score']:>4}  {', '.join(p['rejected'])}")
+    if taste:
+        print(f"\n  #  {'when':16} score  sideways  wobble  corners  (ranked by your taste)")
+        for k, p in enumerate(picks, 1):
+            print(f"  {k:<2} {fmt(p['start'])}-{fmt(p['end'])[2:]}  {p['score']:>4}   {p['sideways']:>4}s"
+                  f"    {p['wobble']:.2f}    {p['corners']}")
+    else:
+        print(f"\n  #  {'when':16} score  angle held  speed fluid trans")
+        for k, p in enumerate(picks, 1):
+            print(f"  {k:<2} {fmt(p['start'])}-{fmt(p['end'])[2:]}  {p['score']:>4}   {p['angle']:.2f} "
+                  f"{p['held']:>4}s  {p['speed']:.2f}  {p['fluid']:.2f}  {p['transitions']}")
+        if a.all:
+            print("\n  rejected:")
+            for p in allp:
+                if p["rejected"]:
+                    print(f"     {fmt(p['start'])}-{fmt(p['end'])[2:]}  {p['score']:>4}  {', '.join(p['rejected'])}")
     print("\n  --at " + ",".join(f"{fmt(p['start'])}-{fmt(p['end'])}" for p in picks))
     if a.sheet:
         print(f"  contact sheet: {sheet(a.url, picks, CACHE / f'{vid}_drifts.jpg')}")
-
 
 if __name__ == "__main__":
     main()
