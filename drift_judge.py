@@ -160,12 +160,23 @@ def train():
         keep = [k for k, c in enumerate(crops) if c is not None]
         X.append(car.embed([crops[k] for k in keep]))
         Y += [items[k][1] for k in keep]
+    # every frame of a drift you rated good/ok is NOT a crash (big angle looks like one)
+    for vid, info in labels.items():
+        cached = CACHE / f"{vid}_drift.npz"
+        if vid.startswith("_") or not cached.exists():
+            continue
+        d = np.load(cached)
+        m = np.zeros(len(d["t"]), bool)
+        for a, b in info.get("good", []) + info.get("ok", []):
+            m |= (d["t"] >= parse_t(a)) & (d["t"] <= parse_t(b))
+        X.append(d["emb"][m][::2].astype(np.float32))
+        Y += ["driving"] * len(X[-1])
     X, Y = np.concatenate(X), np.array(Y)
     sc = StandardScaler().fit(X)
     Z = sc.transform(X)
     m = np.isin(Y, CLASSES)
     ang = LogisticRegression(C=0.01, max_iter=4000).fit(Z[m], Y[m])
-    m2 = np.isin(Y, CLASSES + BAD)
+    m2 = np.isin(Y, CLASSES + BAD + ["driving"])
     bad = LogisticRegression(C=0.03, max_iter=4000, class_weight="balanced").fit(Z[m2], np.isin(Y[m2], BAD))
     MODEL.write_text(json.dumps(dict(
         mean=sc.mean_.tolist(), scale=sc.scale_.tolist(), classes=ang.classes_.tolist(),
@@ -178,96 +189,128 @@ def train():
 # ---------------------------------------------------------------- your taste
 # Judges' rules are a start, but what counts as a GOOD drift for your videos is
 # learned from the drifts you said you liked ("good") or didn't ("bad").
-WIN = 10.0   # seconds per scored stretch
-FEATS = ["angle mean", "angle p90", "time >slight", "time sideways", "time over-rotated",
-         "wobble", "linked corners", "speed", "slowest speed", "time stalled",
-         "crash risk", "no car", "camera swing", "direction flips"]
+FEATS = ["length", "time sideways", "share sideways", "share just driving", "share over-rotated",
+         "wobble", "linked corners", "speed", "slowest speed", "share stalled",
+         "crash risk", "crash right after", "no car", "camera swing", "direction flips"]
 
 
-def windows(d):
-    """Features of every WIN-second stretch (one per second): how a drift looks over time."""
+def segments(d):
+    """Cut the stream into drift clips: each slide (or chain of linked slides) with a
+    short lead-in and exit, cut before any crash. Returns [(start, end)], features."""
     t = d["t"]
     ang, nocar, bad = car_state(d["emb"])
     a, s, b, yaw = smooth(ang, 3), smooth(d["spd"], 5), smooth(bad, 3), smooth(d["yaw"], 5)
     ref = np.percentile(s[nocar < 0.5], 75) + 1e-3
-    starts = np.arange(t[0], t[-1] - WIN, 1.0)
-    idx = np.searchsorted(t, starts)
-    n = int(WIN * FPS)
-    F = []
-    for i in idx:
-        aa, ss, yy = a[i:i + n], s[i:i + n] / ref, yaw[i:i + n]
-        on = aa > 0.8
+    on = (a > 0.9) & (nocar < 0.4)
+    runs, i, gap = [], 0, int(1.5 * FPS)       # slides less than 1.5s apart are one linked run
+    while i < len(t):
+        if not on[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(t) and on[j + 1:j + 1 + gap].any():
+            j += 1 + int(np.argmax(on[j + 1:j + 1 + gap]))
+        runs.append((i, j))
+        i = j + 1
+    clips, F = [], []
+    for i, j in runs:
+        lo, hi = max(0, i - 3), min(len(t) - 1, j + 2)       # ~0.75s entry, 0.5s exit
+        hit = np.flatnonzero(b[lo:min(len(t), hi + 6)] > 0.7)    # crash in the clip or just after
+        if len(hit):
+            hi = min(hi, lo + int(hit[0]) - 2)                  # stop half a second before it
+        if (hi - lo) / FPS < 1.5 or (a[lo:hi + 1] > 0.9).sum() / FPS < 1.0:
+            continue
+        aa, ss, yy = a[lo:hi + 1], s[lo:hi + 1] / ref, yaw[lo:hi + 1]
+        dr = aa > 0.9
         ys = np.sign(yy[np.abs(yy) > 0.6])
-        F.append([aa.mean(), np.percentile(aa, 90), on.mean(), (aa > 1.3).mean(), (aa > 1.8).mean(),
-                  np.abs(np.diff(aa)).mean() * FPS, int((on[1:] & ~on[:-1]).sum()),
+        F.append([(hi - lo) / FPS, (aa > 1.3).sum() / FPS, (aa > 1.3).mean(), (aa < 0.6).mean(),
+                  (aa > 1.85).mean(), np.abs(np.diff(aa)).mean() * FPS, int((dr[1:] & ~dr[:-1]).sum()) + 1,
                   np.median(ss), np.percentile(ss, 10), (ss < 0.3).mean(),
-                  np.sort(b[i:i + n])[-3:].mean(), nocar[i:i + n].mean(), np.abs(yy).mean(),
+                  np.sort(b[lo:hi + 1])[-2:].mean(), b[hi + 1:hi + 9].max() if hi + 1 < len(t) else 0,
+                  nocar[lo:hi + 1].mean(), np.abs(yy).mean(),
                   int((np.diff(ys) != 0).sum()) if len(ys) > 1 else 0])
-    return starts, np.array(F)
+        clips.append((float(t[lo]), float(t[hi])))
+    return clips, np.array(F).reshape(-1, len(FEATS))
 
 
-def candidates(F):
-    """Stretches where the car is really sliding, on screen, and doesn't crash."""
-    return (F[:, 1] > 1.0) & (F[:, 11] < 0.15) & (F[:, 10] < 0.6)
-
-
-def _near(starts, spans, slack=3):
-    mid = starts + WIN / 2
-    return np.array([any(a - slack <= m <= b + slack for a, b in spans) for m in mid], bool)
+def _overlap(clip, spans):
+    a, b = clip
+    return max([max(0, min(b, y) - max(a, x)) for x, y in spans] or [0]) / max(b - a, 1e-3)
 
 
 def train_taste(labels):
     from sklearn.linear_model import LogisticRegression
     from sklearn.preprocessing import StandardScaler
-    Xp, Xn, Xb = [], [], []
+    X, y, w = [], [], []
     for vid, info in labels.items():
-        if vid.startswith("_") or not info.get("good"):
+        if vid.startswith("_") or not (info.get("good") or info.get("ok")):
             continue
         cached = CACHE / f"{vid}_drift.npz"
         if not cached.exists():
             print(f"  {vid}: analyse the stream first to learn your taste from it")
             continue
-        starts, F = windows(dict(np.load(cached)))
-        good = [(parse_t(a), parse_t(b)) for a, b in info["good"]]
-        bad = [(parse_t(a), parse_t(b)) for a, b in info.get("bad", [])]
-        c = candidates(F)
-        pos, neg = _near(starts, good) & c, _near(starts, bad) & ~_near(starts, good)
-        Xp.append(F[pos]); Xn.append(F[c & ~pos & ~neg]); Xb.append(F[neg & c])
-        print(f"  {vid}: {len(good)} good drifts, {len(bad)} bad")
-    if not Xp:
+        clips, F = segments(dict(np.load(cached)))
+        sp = {k: [(parse_t(a), parse_t(b)) for a, b in info.get(k, [])] for k in ("good", "ok", "bad")}
+        n = {"good": 0, "ok": 0, "bad": 0, "other": 0}
+        for c, f in zip(clips, F):
+            if _overlap(c, sp["good"]) > 0.5:
+                k, yy, ww = "good", 1, 3.0
+            elif _overlap(c, sp["bad"]) > 0.3:
+                k, yy, ww = "bad", 0, 3.0
+            elif _overlap(c, sp["ok"]) > 0.5:
+                k, yy, ww = "ok", 1, 1.0            # good, not the best
+            else:
+                k, yy, ww = "other", 0, 0.3         # not rated: counts a little against
+            n[k] += 1
+            X.append(f); y.append(yy); w.append(ww)
+        print(f"  {vid}: drift clips matched  " + ", ".join(f"{k} {v}" for k, v in n.items()))
+    if not X or 1 not in y:
         return
-    P, N, B = (np.concatenate(x) for x in (Xp, Xn, Xb))
-    X = np.concatenate([P, N, B])
-    y = np.r_[np.ones(len(P)), np.zeros(len(N) + len(B))]
-    # ordinary drifting counts a little against, drifts you called bad count more
-    w = np.r_[np.full(len(P), (len(N) + 3 * len(B)) / max(len(P), 1)), np.ones(len(N)), np.full(len(B), 3.0)]
+    X, y, w = np.array(X), np.array(y), np.array(w)
+    w[y == 1] *= w[y == 0].sum() / w[y == 1].sum()             # balance the two sides
     sc = StandardScaler().fit(X)
-    clf = LogisticRegression(C=0.1, max_iter=4000).fit(sc.transform(X), y, sample_weight=w)
+    clf = LogisticRegression(C=0.3, max_iter=4000).fit(sc.transform(X), y, sample_weight=w)
     TASTE.write_text(json.dumps(dict(mean=sc.mean_.tolist(), scale=sc.scale_.tolist(),
-                                     coef=clf.coef_[0].tolist(), bias=float(clf.intercept_[0]))))
-    top = sorted(zip(clf.coef_[0], FEATS), key=lambda x: -abs(x[0]))[:5]
+                                     coef=clf.coef_[0].tolist(), bias=float(clf.intercept_[0]),
+                                     rated=int((y == 1).sum()))))
+    top = sorted(zip(clf.coef_[0], FEATS), key=lambda x: -abs(x[0]))[:6]
     print("  your taste: " + ", ".join(f"{'more' if c > 0 else 'less'} {n}" for c, n in top))
     print(f"  -> {TASTE.name}")
 
 
+def taste_score(F):
+    """0..1 per drift clip. What you've said so far: long, fully sideways slides,
+    mostly drifting rather than plain driving, smooth, and nowhere near a crash.
+    Once you've rated enough drifts (12+ good/ok), the model learned from your
+    ratings is blended in."""
+    f = {n: F[:, i] for i, n in enumerate(FEATS)}
+    rule = (np.minimum(f["time sideways"], 6) / 6 * 2 + f["share sideways"] * 2
+            - f["share just driving"] * 3 - f["wobble"] * 1
+            - f["crash risk"] * 3 - f["crash right after"] * 1.5)
+    rule = 1 / (1 + np.exp(-(rule - 1.5) * 2))
+    if TASTE.exists():
+        T = json.loads(TASTE.read_text())
+        if T.get("rated", 0) >= 12:
+            z = (F - np.array(T["mean"])) / np.array(T["scale"])
+            return 0.5 * rule + 0.5 / (1 + np.exp(-(z @ np.array(T["coef"]) + T["bias"])))
+    return rule
+
+
 def taste_rank(d, t_from=0, t_to=1e9, never=()):
-    starts, F = windows(d)
-    T = json.loads(TASTE.read_text())
-    z = (F - np.array(T["mean"])) / np.array(T["scale"])
-    p = 1 / (1 + np.exp(-(z @ np.array(T["coef"]) + T["bias"])))
-    ok = candidates(F) & (starts >= t_from) & (starts + WIN <= t_to)
-    ok &= ~np.array([any(s < b and s + WIN > a for a, b in never) for s in starts], bool)
+    clips, F = segments(d)
+    if not clips:
+        return []
+    p = taste_score(F)
     picks = []
     for i in np.argsort(-p):
-        if not ok[i]:
+        (lo, hi), f = clips[i], dict(zip(FEATS, F[i]))
+        if lo < t_from or hi > t_to or any(lo < b and hi > a for a, b in never):
             continue
-        if all(abs(starts[i] - q["start"]) >= WIN for q in picks):
-            f = dict(zip(FEATS, F[i]))
-            picks.append(dict(start=float(starts[i]), end=float(starts[i] + WIN),
-                              score=round(float(p[i]) * 10, 1),
-                              sideways=round(f["time sideways"] * WIN, 1),
-                              wobble=round(f["wobble"], 2), corners=int(f["linked corners"]),
-                              crash=round(f["crash risk"], 2), rejected=[]))
+        if f["no car"] > 0.15 or f["crash risk"] > 0.6:
+            continue
+        picks.append(dict(start=lo, end=hi, score=round(float(p[i]) * 10, 1),
+                          sideways=round(f["time sideways"], 1), wobble=round(f["wobble"], 2),
+                          corners=int(f["linked corners"]), crash=round(f["crash risk"], 2), rejected=[]))
     return picks
 
 
@@ -420,11 +463,9 @@ def main():
     info = json.loads(LABELS.read_text()).get(vid, {}) if LABELS.exists() else {}
     span = lambda key: [(parse_t(x), parse_t(y)) for x, y in info.get(key, [])]
     t_from, t_to = parse_t(a.t_from), parse_t(a.t_to) if a.t_to else 1e9
-    taste = TASTE.exists() and not a.rules
+    taste = not a.rules
     if a.review:
-        if not taste:
-            ap.error("--review needs some good drifts in drift_labels.json first")
-        picks = taste_rank(d, t_from, t_to, span("never") + span("good") + span("bad"))[:a.review]
+        picks = taste_rank(d, t_from, t_to, span("never") + span("good") + span("ok") + span("bad"))[:a.review]
         path = review(a.url, picks, CACHE / f"{vid}_review.mp4")
         print("\n  rate these: tell me which numbers are good or bad")
         for k, p in enumerate(picks, 1):

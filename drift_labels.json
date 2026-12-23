@@ -1,5 +1,5 @@
 {
- "_about": "Hand-checked frames that teach drift_judge.py what the car's angle looks like in the chase cam. angle: '0' straight from behind, '1' slight angle, '2' fully sideways, '3' spun round / facing camera, 'c' crash, 'x' no car (on foot, menu, map, cutscene). good/bad: whole drifts you liked or didn't, [start, end] - these teach it your taste. Add more and run: python3 drift_judge.py --train",
+ "_about": "Hand-checked frames that teach drift_judge.py what the car's angle looks like in the chase cam. angle: '0' straight from behind, '1' slight angle, '2' fully sideways, '3' spun round / facing camera, 'c' crash, 'x' no car (on foot, menu, map, cutscene). good/ok/bad: whole drifts (ok = good but not the best) you liked or didn't, [start, end] - these teach it your taste. Add more and run: python3 drift_judge.py --train",
  "2966259401": {
   "angle": {
    "0:06:00": "x",
@@ -631,6 +631,56 @@
    [
     "1:04:58",
     "1:05:05"
+   ],
+   [
+    "1:14:30",
+    "1:14:40"
+   ],
+   [
+    "0:57:18",
+    "0:57:28"
+   ],
+   [
+    "0:48:30",
+    "0:48:40"
+   ],
+   [
+    "0:52:19",
+    "0:52:29"
+   ],
+   [
+    "0:49:06",
+    "0:49:11"
+   ],
+   [
+    "1:01:06",
+    "1:01:13"
+   ],
+   [
+    "0:42:46",
+    "0:42:54"
+   ],
+   [
+    "1:01:35",
+    "1:01:43"
+   ]
+  ],
+  "ok": [
+   [
+    "0:49:11",
+    "0:49:15"
+   ],
+   [
+    "1:01:13",
+    "1:01:19"
+   ],
+   [
+    "0:42:54",
+    "0:42:57"
+   ],
+   [
+    "1:01:43",
+    "1:01:48"
    ]
   ]
  }
