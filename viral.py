@@ -462,7 +462,7 @@ def hook_range(hook_peak, length):
 
 
 def build_grumpy(length, hook_peak, has_audio, title_in=None, track_in=None, handle_in=None,
-                 fg_in=None, hook_in=None, fg_hook_in=None, facecam=None):
+                 fg_in=None, hook_in=None, fg_hook_in=None, facecam=None, handle_seam=False):
     """Filter graph for the grumpy style. Returns (filter_complex, total, hook).
     *_in are ffmpeg input indexes (None = not used)."""
     # The hook is read as its own input (hook_in = the same file, seeked to the
@@ -523,12 +523,14 @@ def build_grumpy(length, hook_peak, has_audio, title_in=None, track_in=None, han
                  f"enable='between(t,{hd:.2f},{hd + 0.07:.2f})'[base2]")
     last = "base2" if hook else "base"
     steps = []
+    seam = (round(W * int(facecam.split(":")[1]) / int(facecam.split(":")[0]) / 2) * 2
+            if facecam else None)
+    on_seam = handle_seam and seam is not None and handle_in is not None
     if title_in is not None:     # with a cam on top the title sits on the seam below it
-        ty = (round(W * int(facecam.split(":")[1]) / int(facecam.split(":")[0]) / 2) * 2
-              if facecam else TITLE_Y)
+        ty = (seam + 90 if on_seam else seam) if seam else TITLE_Y   # handle on the seam: title just under it
         steps.append((title_in, f"(W-w)/2:{ty}-h/2"))
-    if handle_in is not None:
-        steps.append((handle_in, f"(W-w)/2:{HANDLE_Y}-h/2"))
+    if handle_in is not None:    # handle_seam: between the cam and the gameplay
+        steps.append((handle_in, f"(W-w)/2:{seam if on_seam else HANDLE_Y}-h/2"))
     if track_in is not None:
         steps.append((f"{track_in}", f"0:{CAPTION_Y}-h/2"))
     for i, (idx, pos) in enumerate(steps):
